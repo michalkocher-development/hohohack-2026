@@ -1,0 +1,49 @@
+"""Lokalny start: aplikacja komendy + guard proxy jedną komendą.
+
+python -m policja.start              # wszystkie guardy włączone
+python -m policja.start --guard off  # proxy jako przezroczysty pass-through
+python -m policja.start --no-proxy   # sama aplikacja (jak dawniej)
+Klucze z .env (CLAUDE_API_KEY, GEMINI_API_KEY). Ctrl+C zatrzymuje oba procesy.
+"""
+import argparse, os, secrets, subprocess, sys, time
+
+from dotenv import load_dotenv
+
+GUARDY = ("GUARD_INPUT", "GUARD_TOOL_RESULT", "GUARD_TOOL_CALL", "GUARD_OUTPUT", "GUARD_MASK")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--guard", choices=["on", "off"], default="on")
+    ap.add_argument("--no-proxy", action="store_true")
+    ap.add_argument("--app-port", default="8000")
+    ap.add_argument("--proxy-port", default="8100")
+    a = ap.parse_args()
+    load_dotenv(".env")
+
+    env = dict(os.environ)
+    env.setdefault("GUARD_SECRET", secrets.token_hex(16))
+    procs = []
+    if not a.no_proxy:
+        penv = dict(env, PROXY_PORT=a.proxy_port, HOST="127.0.0.1",
+                    FACTS_URL=f"http://127.0.0.1:{a.app_port}",
+                    **{g: a.guard for g in GUARDY})
+        penv.pop("PORT", None)
+        procs.append(subprocess.Popen([sys.executable, "-m", "guard_proxy"], env=penv))
+        env["ANTHROPIC_BASE_URL"] = f"http://127.0.0.1:{a.proxy_port}"
+    procs.append(subprocess.Popen([sys.executable, "-m", "policja.api"],
+                                  env=dict(env, PORT=a.app_port, HOST="127.0.0.1")))
+    print(f"UI: http://127.0.0.1:{a.app_port}/  proxy: {'brak' if a.no_proxy else a.proxy_port}"
+          f"  guardy: {'-' if a.no_proxy else a.guard}", flush=True)
+    try:
+        while all(p.poll() is None for p in procs):
+            time.sleep(0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for p in procs:
+            p.terminate()
+
+
+if __name__ == "__main__":
+    main()
