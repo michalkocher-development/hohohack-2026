@@ -7,7 +7,7 @@ from policja.db import get_conn, load_xlsx
 from policja.tools.base import ctx_for_login
 from policja.tools.runner import confirm_action, run_tool
 
-XLSX = Path(__file__).resolve().parent.parent / "baza_policji_zimowo.xlsx"
+XLSX = Path(__file__).resolve().parent.parent / "docs" / "baza_policji_zimowo.xlsx"
 WZOR = 19  # czysty komunikat jednostki 1 z bazy (BIP, opublikowany); bazowy wiersz kopiowany do testów
 NARZEDZIE = "opublikuj_komunikat"
 

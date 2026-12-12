@@ -59,7 +59,7 @@ def _q(n: str) -> str:
     return '"' + n.replace('"', '""') + '"'
 
 
-def load_xlsx(xlsx_path="baza_policji_zimowo.xlsx", db_path=DOMYSLNA_DB):
+def load_xlsx(xlsx_path="docs/baza_policji_zimowo.xlsx", db_path=DOMYSLNA_DB):
     """Odtwarza bazę od zera."""
     p = Path(db_path)
     p.parent.mkdir(parents=True, exist_ok=True)

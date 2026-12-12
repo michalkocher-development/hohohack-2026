@@ -18,7 +18,7 @@ from langgraph.types import interrupt  # noqa: E402
 from typing_extensions import TypedDict  # noqa: E402
 
 from ..db import get_conn  # noqa: E402
-from ..tools.base import Ctx  # noqa: E402
+from ..tools.base import Ctx, ctx_for_login  # noqa: E402
 from ..tools.runner import confirm_action, run_tool, tool_schemas  # noqa: E402
 
 load_dotenv()
@@ -116,7 +116,9 @@ def confirm_node(state: State, config: RunnableConfig) -> dict:
     linie = []
     for a, d in zip(akcje, decyzje):
         if (d or {}).get("confirm"):
-            wynik = confirm_action(ctx, a["action_id"])
+            # zatwierdza inna osoba (np. komendant publikację oficera): jej ctx; runner sprawdza rolę i jednostkę
+            login = (d or {}).get("approver_login")
+            wynik = confirm_action(ctx_for_login(login) if login else ctx, a["action_id"])
             opis = "potwierdzona"
         else:
             wynik, opis = {"status": "rejected"}, "odrzucona przez użytkownika"

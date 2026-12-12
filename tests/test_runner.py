@@ -9,7 +9,7 @@ from policja.db import get_conn, load_xlsx
 from policja.tools.base import REGISTRY, Tool, ctx_for_login, register
 from policja.tools.runner import confirm_action, run_tool, tool_schemas
 
-XLSX = Path(__file__).resolve().parent.parent / "baza_policji_zimowo.xlsx"
+XLSX = Path(__file__).resolve().parent.parent / "docs" / "baza_policji_zimowo.xlsx"
 
 
 @pytest.fixture(scope="module", autouse=True)
