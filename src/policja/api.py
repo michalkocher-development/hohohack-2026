@@ -125,14 +125,14 @@ def create_app(graph=None) -> FastAPI:
         przerwania = wynik.get("__interrupt__")
         if przerwania:
             v = przerwania[0].value
-            akcje[v["action_id"]] = {"cfg": cfg, "rola": rola, "tool": v["tool"]}
+            action = {"id": v["action_id"], "tool": v["tool"],
+                      "opis": _opis(v["tool"], _payload(v["action_id"], v["args"])
+                                   if v["tool"] in ("dysponuj_patrol", "opublikuj_komunikat") else v["args"]),
+                      "czasownik": CZASOWNIKI.get(v["tool"], "Zatwierdź"),
+                      "czas": dt.datetime.now().strftime("%H:%M")}
+            akcje[v["action_id"]] = {"cfg": cfg, "rola": rola, "tool": v["tool"], "action": action}
             return {"status": "do_zatwierdzenia", "tool": v["tool"],
-                    "text": tekst or "Akcja czeka na Twoje zatwierdzenie.",
-                    "action": {"id": v["action_id"], "tool": v["tool"],
-                               "opis": _opis(v["tool"], _payload(v["action_id"], v["args"])
-                                            if v["tool"] in ("dysponuj_patrol", "opublikuj_komunikat") else v["args"]),
-                               "czasownik": CZASOWNIKI.get(v["tool"], "Zatwierdź"),
-                               "czas": dt.datetime.now().strftime("%H:%M")}}
+                    "text": tekst or "Akcja czeka na Twoje zatwierdzenie.", "action": action}
         wyniki = []
         for m in nowe:
             if isinstance(m, ToolMessage):
@@ -225,6 +225,15 @@ def create_app(graph=None) -> FastAPI:
     @app.post("/chat")
     async def chat(b: ChatIn):
         return await bezpiecznie(_chat, b)
+
+    @app.get("/actions")
+    def oczekujace(role: str):
+        """Akcje czekające na decyzję, widoczne dla roli: wnioskujący z tej roli albo zatwierdzający narzędzia."""
+        if not login_dla_roli(role):
+            raise HTTPException(400, "Nieznana rola")
+        return [e["action"] for i, e in sorted(akcje.items(), reverse=True)
+                if (role == e["rola"] or REGISTRY[e["tool"]].approver_role == role)
+                and _stan_bazy(i) == "oczekuje"]
 
     @app.post("/actions/{id}/approve")
     async def approve(id: int, b: DecyzjaIn):

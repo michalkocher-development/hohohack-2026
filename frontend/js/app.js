@@ -1,7 +1,7 @@
 import { ROLES, TOOLS, MODULES, DATA, PENDING, QUICK, DASHBOARD, API_TOOLS, modulesFor, canUse } from "./data.js";
 import { ask, decideAction, intentOf } from "./agent.js";
 import { AGENT_URL } from "./config.js";
-import { wczytajDane, wczytajWpis } from "./api.js";
+import { wczytajDane, wczytajWpis, wczytajAkcje } from "./api.js";
 
 // Z prawdziwym API pytamy tylko o to, co backend umie obsłużyć dla tej roli.
 const dziala = (rola, tool) => canUse(rola, tool) && (!AGENT_URL || API_TOOLS.has(tool));
@@ -63,20 +63,28 @@ const state = {
   moduly: null, ladowanie: !!AGENT_URL, blad: null, nr: 0,
   wpis: null, // szczegóły wpisu z API: { klucz, status, wpis, msg }
   wartosci: {}, // ujawnione wartości pól z listy (API)
+  funkcjonariusz: null, dyzurny: null, // konto, na które backend loguje rolę (z /api/dane)
 };
 const moduly = () => (AGENT_URL ? ["pulpit", ...(state.moduly ?? []).filter((k) => MODULES[k])] : modulesFor(state.rola));
 
 async function zaladuj() {
   if (!AGENT_URL) return;
   const nr = ++state.nr, rola = state.rola;
-  state.ladowanie = true; state.blad = null; state.moduly = null; state.wpis = null; state.wartosci = {};
+  state.ladowanie = true; state.blad = null; state.moduly = null; state.wpis = null; state.wartosci = {}; state.funkcjonariusz = null;
   Object.keys(DATA).forEach((k) => (DATA[k] = []));
   render();
   try {
-    const r = await wczytajDane(rola);
+    const [r, akcje] = await Promise.all([wczytajDane(rola), wczytajAkcje(rola).catch(() => [])]);
     if (nr !== state.nr) return;
     Object.entries(r.tabele ?? {}).forEach(([k, rows]) => (DATA[k] = rows));
     state.moduly = r.moduly ?? [];
+    state.funkcjonariusz = r.funkcjonariusz ?? null;
+    state.dyzurny = r.dyzurny ?? null;
+    for (const a of akcje) {
+      const ist = state.akcje.find((x) => x.id === a.id);
+      if (ist) ist.dla = [...new Set([...(ist.dla ?? []), rola])];
+      else state.akcje.push({ ...a, status: "oczekuje", dla: [rola] });
+    }
   } catch (e) {
     if (nr !== state.nr) return;
     state.blad = e.message === "Failed to fetch" ? "backend nie odpowiada" : e.message;
@@ -159,10 +167,22 @@ function cell(col, row, idx, tabela, wartosc) {
 // ---------- pasek górny ----------
 function renderTop() {
   const r = ROLES[state.rola];
-  $("#officer").innerHTML = `<span class="officer-name">${esc(r.osoba)}</span><span class="officer-unit">nr leg. ${esc(r.legitymacja)} · ${esc(r.komorka)}</span>`;
-  const wolne = DATA.patrols.filter((p) => p.status === "wolny").length;
-  $("#duty-patrols").innerHTML = `<span class="duty-k">Patrole</span> ${DATA.patrols.length} w służbie · ${wolne} wolne`;
-  $("#duty-unit").textContent = "Dyżurny: asp. sztab. J. Kowalski · tel. wewn. 112";
+  const f = state.funkcjonariusz;
+  if (AGENT_URL) {
+    $("#officer").innerHTML = f
+      ? `<span class="officer-name">${esc(`${f.stopien} ${f.imie_nazwisko}`)}</span><span class="officer-unit">nr służb. ${esc(f.numer)} · ${esc(f.komorka)} · ${esc(f.jednostka)}</span>`
+      : `<span class="officer-name">${esc(r.nazwa)}</span><span class="officer-unit">${state.blad ? "brak połączenia z serwerem" : "ładowanie…"}</span>`;
+    const sluzba = DATA.patrols.filter((p) => p.status !== "poza służbą");
+    const wolne = sluzba.filter((p) => p.status === "wolny").length;
+    $("#duty-patrols").innerHTML = DATA.patrols.length ? `<span class="duty-k">Patrole</span> ${sluzba.length} w służbie · ${wolne} wolne` : "";
+    const d = state.dyzurny;
+    $("#duty-unit").textContent = d ? `Dyżurny: ${d.stopien} ${d.imie_nazwisko} · tel. ${d.telefon}` : "";
+  } else {
+    $("#officer").innerHTML = `<span class="officer-name">${esc(r.osoba)}</span><span class="officer-unit">nr leg. ${esc(r.legitymacja)} · ${esc(r.komorka)}</span>`;
+    const wolne = DATA.patrols.filter((p) => p.status === "wolny").length;
+    $("#duty-patrols").innerHTML = `<span class="duty-k">Patrole</span> ${DATA.patrols.length} w służbie · ${wolne} wolne`;
+    $("#duty-unit").textContent = "Dyżurny: asp. sztab. J. Kowalski · tel. wewn. 112";
+  }
   const sel = $("#role-switcher");
   if (!sel.options.length) Object.entries(ROLES).forEach(([k, v]) => sel.add(new Option(v.nazwa, k)));
   sel.value = state.rola;
@@ -206,7 +226,7 @@ function renderPulpit() {
   const oczekuje = visibleActions().filter((a) => a.status === "oczekuje").length;
   const kafle = [...d.kafle.map(([l, mod, f]) => [l, mod, f(DATA)]), ["Do zatwierdzenia", "#akcje", oczekuje]];
   return `
-  <header class="view-head"><h1>Pulpit</h1><p class="sub">${esc(ROLES[state.rola].komorka)} · ${new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</p></header>
+  <header class="view-head"><h1>Pulpit</h1><p class="sub">${esc(AGENT_URL ? state.funkcjonariusz?.komorka ?? ROLES[state.rola].nazwa : ROLES[state.rola].komorka)} · ${new Date().toLocaleDateString("pl-PL", { weekday: "long", day: "numeric", month: "long" })}</p></header>
   <ul class="stats" data-testid="tiles">${kafle
     .map(([l, mod, n]) => `<li><a class="stat ${mod === "#akcje" && n ? "stat-warn" : ""}" href="${mod.startsWith("#") ? mod : "#" + mod}" ${mod.startsWith("#") ? "" : `data-nav="${mod}"`} data-testid="tile"><span class="stat-n">${n}</span><span class="stat-l">${esc(l)}</span></a></li>`)
     .join("")}</ul>
@@ -220,7 +240,7 @@ function renderPulpit() {
 // Akcję widzi rola z tym narzędziem oraz rola zatwierdzająca (komendant dla publikacji).
 const ZATWIERDZA = { opublikuj_komunikat: "komendant" };
 function visibleActions() {
-  return state.akcje.filter((a) => canUse(state.rola, a.tool) || (AGENT_URL && ZATWIERDZA[a.tool] === state.rola));
+  return state.akcje.filter((a) => canUse(state.rola, a.tool) || (AGENT_URL && (ZATWIERDZA[a.tool] === state.rola || a.dla?.includes(state.rola))));
 }
 
 function renderActions() {

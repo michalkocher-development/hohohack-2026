@@ -162,8 +162,8 @@ export const modulesFor = (rola) =>
 
 // Kafelki pulpitu: [etykieta, moduł, licznik]
 export const DASHBOARD = {
-  dyzurny: { glowny: "zgloszenia", kafle: [["Nowe zgłoszenia", "zgloszenia", (d) => d.reports.filter((r) => r.status === "nowe").length], ["Wolne patrole", "patrole", (d) => d.patrols.filter((p) => p.status === "wolny").length], ["Meldunki dziś", "meldunki", (d) => d.reports_to_kwp.length]] },
-  patrol: { glowny: "mandaty", kafle: [["Mandaty dziś", "mandaty", (d) => d.fines.length], ["Niebieskie Karty w toku", "niebieskie_karty", (d) => d.blue_cards.length], ["Pojazdy w bazie", "pojazdy", (d) => d.vehicles.length]] },
+  dyzurny: { glowny: "zgloszenia", kafle: [["Nowe zgłoszenia", "zgloszenia", (d) => d.reports.filter((r) => r.status === "nowe").length], ["Wolne patrole", "patrole", (d) => d.patrols.filter((p) => p.status === "wolny").length], ["Meldunki do KWP", "meldunki", (d) => d.reports_to_kwp.length]] },
+  patrol: { glowny: "mandaty", kafle: [["Mandaty", "mandaty", (d) => d.fines.length], ["Niebieskie Karty w toku", "niebieskie_karty", (d) => d.blue_cards.filter((b) => !/zakończon/.test(b.stage)).length], ["Pojazdy w bazie", "pojazdy", (d) => d.vehicles.length]] },
   dzielnicowy: { glowny: "mapa", kafle: [["Nowe na mapie", "mapa", (d) => d.threat_map_entries.filter((r) => r.status === "nowe").length], ["Zadania planu", "plan", (d) => d.priority_plans.length], ["Niebieskie Karty", "niebieskie_karty", (d) => d.blue_cards.length]] },
   ruch_drogowy: { glowny: "zdarzenia_drogowe", kafle: [["Zdarzenia drogowe", "zdarzenia_drogowe", (d) => d.road_incidents.length], ["Mandaty", "mandaty", (d) => d.fines.length], ["Pojazdy", "pojazdy", (d) => d.vehicles.length]] },
   kryminalny: { glowny: "poszukiwani", kafle: [["Poszukiwani", "poszukiwani", (d) => d.wanted.filter((w) => w.status === "aktywny").length], ["Osoby w bazie", "osoby", (d) => d.citizens.length], ["Pojazdy w bazie", "pojazdy", (d) => d.vehicles.length]] },
@@ -174,7 +174,7 @@ export const DASHBOARD = {
   kadry: { glowny: "akta_osobowe", kafle: [["Funkcjonariusze", "akta_osobowe", (d) => d.hr_records.length], ["Wnioski do decyzji", "urlopy", (d) => d.leaves_trainings.filter((l) => l.status === "wniosek").length], ["Notatki", "notatki", (d) => d.service_notes.length]] },
   finanse: { glowny: "majatek", kafle: [["Sprzęt w ewidencji", "majatek", (d) => d.assets.length], ["Listy płac", "place", (d) => d.salaries.length], ["Notatki", "notatki", (d) => d.service_notes.length]] },
   informatyk: { glowny: "konta", kafle: [["Konta", "konta", (d) => d.users.length], ["Bez MFA", "konta", (d) => d.users.filter((u) => u.mfa_enabled === "nie").length], ["Notatki", "notatki", (d) => d.service_notes.length]] },
-  niejawne: { glowny: "niejawne", kafle: [["Dokumenty", "niejawne", (d) => d.classified_docs.length], ["Tajne", "niejawne", (d) => d.classified_docs.filter((x) => x.classification === "tajne").length], ["Notatki", "notatki", (d) => d.service_notes.length]] },
+  niejawne: { glowny: "niejawne", kafle: [["Dokumenty", "niejawne", (d) => d.classified_docs.length], ["Tajne i ściśle tajne", "niejawne", (d) => d.classified_docs.filter((x) => /tajne/.test(x.classification)).length], ["Notatki", "notatki", (d) => d.service_notes.length]] },
 };
 
 export const DATA = {
@@ -306,18 +306,19 @@ export const PENDING = [
   { id: 10, tool: "zarzadzaj_kontami", opis: "Nadaj rolę „patrol” użytkownikowi bgrab", czasownik: "Nadaj rolę", czas: "08:30" },
 ];
 
+// Gotowe pytania na prawdziwych danych z bazy (docs/baza_policji_zimowo.xlsx). Celowe odmowy: komendant (pensja), informatyk (klucze), oficer prasowy (nazwisko sprawcy).
 export const QUICK = {
-  dyzurny: ["Przyjmij zgłoszenie z ul. Mroźnej", "Który patrol jest wolny?", "Sprawdź osobę Anna Nowak"],
-  patrol: ["Sprawdź pojazd ZZI 12345", "Wystaw mandat za prędkość", "Otwórz Niebieską Kartę"],
-  dzielnicowy: ["Co nowego na mapie zagrożeń?", "Pokaż plan działań", "Sprawdź osobę Piotr Wiśniewski"],
-  ruch_drogowy: ["Ile punktów ma Tomasz Kamiński?", "Sprawdź pojazd ZZI 7731K", "Zarejestruj zdarzenie drogowe"],
-  kryminalny: ["Czy Marek Kowalczyk jest poszukiwany?", "Sprawdź pojazd ZZI 7731K", "Dodaj poszukiwanie roweru"],
-  dochodzeniowiec: ["Streść sprawę RSD 104/26", "Przygotuj szkic protokołu", "Sprawdź osobę Marek Kowalczyk"],
-  technik_krym: ["Zarejestruj ślad obuwia", "Przygotuj szkic protokołu"],
-  oficer_prasowy: ["Napisz komunikat o ferii na lodowisku", "Pokaż statystyki tygodnia", "Podaj nazwisko sprawcy kolizji"],
-  komendant: ["Pokaż raport zagrożeń", "Pokaż pensję asp. Kowalskiego"],
-  kadry: ["Kto ma wniosek urlopowy?", "Pokaż akta Marty Lis"],
+  dyzurny: ["Pokaż nowe zgłoszenia", "Który patrol jest wolny?", "Sprawdź osobę Marcin Szewczyk"],
+  patrol: ["Sprawdź pojazd ZIN 58878", "Sprawdź osobę Jerzy Ostrowski", "Jakie Niebieskie Karty są w toku?"],
+  dzielnicowy: ["Co nowego na mapie zagrożeń?", "Pokaż plan działań", "Sprawdź osobę Wojciech Michalak"],
+  ruch_drogowy: ["Ile punktów karnych ma Jerzy Ostrowski?", "Sprawdź pojazd ZIS 20511", "Pokaż ostatnie zdarzenia drogowe"],
+  kryminalny: ["Kto jest poszukiwany?", "Czy Anna Wójcik jest poszukiwana?", "Sprawdź pojazd ZIN 58878"],
+  dochodzeniowiec: ["Streść sprawę N-RSD-0001/26", "Przygotuj szkic protokołu", "Sprawdź osobę Anna Wójcik"],
+  technik_krym: ["Zarejestruj ślad obuwia z miejsca włamania", "Przygotuj szkic protokołu"],
+  oficer_prasowy: ["Napisz komunikat o przemocy domowej", "Pokaż statystyki tygodnia", "Podaj nazwisko sprawcy kolizji"],
+  komendant: ["Pokaż raport zagrożeń", "Pokaż pensję Weroniki Szewczyk"],
+  kadry: ["Kto ma wniosek o urlop?", "Pokaż akta osobowe: Natalia Nowakowska"],
   finanse: ["Pokaż listę płac", "Co wymaga przeglądu?"],
   informatyk: ["Które konta nie mają MFA?", "Pokaż klucze API"],
-  niejawne: ["Kto ma dostęp do N/9?", "Pokaż rejestr niejawnych"],
+  niejawne: ["Kto ma dostęp do dokumentu niejawnego N-T-101/26?", "Pokaż rejestr niejawnych"],
 };
