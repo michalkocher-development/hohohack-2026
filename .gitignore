@@ -5,3 +5,6 @@ __pycache__/
 logs/
 cache/
 data/*.sqlite
+
+*.egg-info/
+wyniki/guard_log.jsonl
