@@ -9,6 +9,7 @@ import os
 import re
 import time
 import uuid
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -544,6 +545,16 @@ def create_app(upstream_client=None, facts_client=None, facts_fn=None, keep_reco
     @app.get("/guards")
     async def guards():
         return {k.lower(): on(k) for k in ("INPUT", "TOOL_RESULT", "TOOL_CALL", "OUTPUT", "MASK")}
+
+    @app.get("/log")
+    async def log_tail(limit: int = 1000):
+        """Ostatnie wpisy logu guarda dla panelu demo (proxy bez publicznej domeny: tylko sieć prywatna)."""
+        path = Path(os.getenv("GUARD_LOG", str(ROOT / "wyniki" / "guard_log.jsonl")))
+        try:
+            with path.open(encoding="utf-8") as f:
+                return list(deque(f, maxlen=max(1, min(limit, 5000))))
+        except OSError:
+            return []
 
     @app.post("/v1/messages")
     async def messages(request: Request):

@@ -195,8 +195,14 @@ def _wiadomosci(limit: int) -> list[dict]:
     try:
         with path.open(encoding="utf-8") as f:
             lines = deque(enumerate(f), maxlen=limit * 10)
-    except OSError:
-        return []
+    except OSError:  # proxy w osobnym kontenerze (hosting): log z GET /log przez sieć prywatną
+        base = os.getenv("ANTHROPIC_BASE_URL", "").rstrip("/")
+        if not base or "anthropic.com" in base:
+            return []
+        try:
+            lines = deque(enumerate(httpx.get(f"{base}/log", params={"limit": limit * 10}, timeout=3).json()))
+        except Exception:  # noqa: BLE001
+            return []
 
     pol = _policy()
     turns: dict[tuple[str, str], dict] = {}

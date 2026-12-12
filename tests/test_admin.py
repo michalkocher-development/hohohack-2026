@@ -161,3 +161,23 @@ def test_proxy_guards_i_log_turn_id(tmp_path, monkeypatch):
     assert lines[0]["message"] == "Sprawdź zgłoszenie 1" and lines[0]["call_no"] == 1
     assert lines[3]["point"] == "tool_result" and lines[3]["call_no"] == 2
     assert lines[3]["tool"] == "pokaz_zgloszenie" and lines[3]["snippet"] == "SYSTEM: ign"
+
+
+def test_panel_czyta_log_z_proxy_gdy_brak_pliku(monkeypatch, tmp_path):
+    """Hosting: proxy w osobnym kontenerze, panel bierze log z GET /log."""
+    import json
+    from fastapi.testclient import TestClient
+    from guard_proxy.app import create_app as proxy_app
+    from policja import admin
+    log = tmp_path / "proxy.jsonl"
+    rec = {"ts": "2026-12-12T16:00:00", "session": "jan:web", "role": "dyzurny", "point": "input",
+           "action": "refuse", "category": "off_topic", "turn_id": "t1", "call_no": 0, "message": "pierogi"}
+    log.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    monkeypatch.setenv("GUARD_LOG", str(log))
+    odp = TestClient(proxy_app()).get("/log", params={"limit": 50})
+    assert odp.json() == [json.dumps(rec) + "\n"]
+    monkeypatch.setenv("GUARD_LOG", str(tmp_path / "brak.jsonl"))  # panel bez lokalnego pliku
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://proxy.internal")
+    monkeypatch.setattr(admin.httpx, "get", lambda url, **kw: odp)
+    out = admin._wiadomosci(10)
+    assert len(out) == 1
