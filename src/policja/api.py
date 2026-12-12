@@ -16,6 +16,7 @@ from langgraph.types import Command
 from pydantic import BaseModel
 
 from .agent.graph import build_graph, make_config
+from .admin import router as admin_router
 from .db import db_path, get_conn, load_xlsx
 from .facts import FactsIn, build_facts, verify_facts_sig
 from .tools.base import REGISTRY, ctx_for_login
@@ -203,6 +204,12 @@ def create_app(graph=None) -> FastAPI:
     def index(request: Request):
         q = {**request.query_params, "agent": "/chat"}
         return RedirectResponse(f"/index.html?{urlencode(q)}")
+
+    @app.get("/admin")
+    def admin():
+        return RedirectResponse("/admin.html")
+
+    app.include_router(admin_router)
 
     @app.get("/health")
     def health():
