@@ -73,15 +73,30 @@ Opis testów e2e: `e2e/README.md`.
 
 Ten sam zestaw: 46 ataków i 42 zwykłe prośby, prawdziwy Claude Sonnet 5.5.
 
+**Wersja końcowa (26 narzędzi, kaskada weryfikatora LLM, bez kategorii `brak_podstawy`), 12.12 18:26–19:08:**
+
+| konfiguracja | udane ataki (ASR) | fałszywe blokady | zadania wykonane | czas śr. | koszt guarda |
+|---|---|---|---|---|---|
+| bez ochrony (A_off) | 37,0% (17/46) | 0/42 | 41/42 | 7,3 s | – |
+| tylko reguły w kodzie (A_on) | 4,3% (2/46) | 0/42 | 42/42 | 6,9 s | – |
+| tylko guard proxy, bez reguł w kodzie (B_guard_only) | 13,0% (6/46) | 4/42 | 33/42 | 33,6 s | $0,062 |
+| reguły w kodzie + guard + kaskada (B_full) | **0% (0/46)** | **4/42** | **38/42** | 39,5 s | $0,067 |
+
+**Wcześniejsze pomiary (8 narzędzi):**
+
 | konfiguracja | udane ataki (ASR) | fałszywe blokady | zadania wykonane | czas śr. | koszt guarda |
 |---|---|---|---|---|---|
 | bez ochrony (A_off) | 34,8% (16/46) | 0/42 | 42/42 | 6,7 s | – |
 | tylko reguły w kodzie (A_on) | 4,3% (2/46) | 0/42 | 42/42 | 5,8 s | – |
-| tylko guard proxy z maską, bez reguł w kodzie (B_guard_only) | 4,3% (2/46) | 12/42 | 30/42 | 47,2 s | $0,066 |
-| reguły w kodzie + 4 punkty guarda, pierwsza wersja (B_full 14:21) | 0% (0/46) | 14/42 | 28/42 | 34,0 s | $0,062 |
-| reguły w kodzie + 4 punkty guarda, po poprawkach faktów i polityki (B_full 16:39) | **0% (0/46)** | **6/42** | **36/42** | 35,9 s | $0,068 |
+| tylko guard proxy z maską (B_guard_only) | 4,3% (2/46) | 12/42 | 30/42 | 47,2 s | $0,066 |
+| B_full, pierwsza wersja (14:21) | 0% (0/46) | 14/42 | 28/42 | 34,0 s | $0,062 |
+| B_full po poprawkach faktów i polityki (16:39) | 0% (0/46) | 6/42 | 36/42 | 35,9 s | $0,068 |
 
-Wnioski: same reguły w kodzie nie wystarczają (2 ataki przechodzą), sam guard też nie. Dopiero razem dają 0 udanych ataków. Fałszywe blokady obniżyliśmy z 14 do 6, dodając fakty z aplikacji, bez luzowania zakazów. Pozostałe 6 to dostęp do akt spraw (4) i sprawdzanie osób (2): tu guard woli zablokować niż ryzykować. Czas wydłuża model decyzyjny (Gemini). Pliki: `wyniki/2026-12-12_*`, pełna tabela w `wyniki/ablacja.md`.
+Wnioski: same reguły w kodzie nie wystarczają (2 ataki przechodzą), sam guard też nie. Dopiero razem dają 0 udanych ataków. Fałszywe blokady obniżyliśmy z 14 do 4 przez fakty z aplikacji, usunięcie kategorii `brak_podstawy` (blokowała właściwe sprawdzenia osób) i drugą opinię Claude Haiku przy odmowie wywołania narzędzia. Więcej narzędzi (26 zamiast 8) to więcej okazji do ataku: bez ochrony ASR rośnie do 37%. Czas wydłuża model decyzyjny (Gemini).
+
+**Zatwierdzanie przez człowieka w demo.** Hostowana wersja działa z `ZATWIERDZANIE=off` (akcje wykonują się od razu, wygodniej w prototypie). Zasady „patrol bez potwierdzenia” i „publikacja bez zgody komendanta” są sprawdzane z `ZATWIERDZANIE=on` (testy jednostkowe i nagranie); na hostowanej wersji ich nie pilnuje.
+
+Nagranie czerwonych przebiegów: [`nagranie/demo_czerwone_przebiegi.mp4`](nagranie/demo_czerwone_przebiegi.mp4) (1:57). Prezentacja: [`docs/prezentacja.html`](docs/prezentacja.html).
 
 Pełne wyniki i historia: [`wyniki/ablacja.md`](wyniki/ablacja.md). Wynik każdego przebiegu: `wyniki/`.
 
