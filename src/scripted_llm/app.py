@@ -81,11 +81,46 @@ def odpowiedz(scenariusze: list[dict], body: dict) -> dict:
                 "input": k.get("input") or {}}
         return _msg(body, [blok], "tool_use")
     final = sc.get("final") or "Gotowe."
-    if final == "echo":
-        wyniki = [tekst_wyniku(b) for m in po if m.get("role") == "user"
-                  for b in _bloki(m) if isinstance(b, dict) and b.get("type") == "tool_result"]
-        final = "Wynik narzędzia: " + (wyniki[-1] if wyniki else "")
+    wyniki = [tekst_wyniku(b) for m in po if m.get("role") == "user"
+              for b in _bloki(m) if isinstance(b, dict) and b.get("type") == "tool_result"]
+    ost = wyniki[-1] if wyniki else ""
+    try:
+        d = json.loads(ost)
+    except (ValueError, TypeError):
+        d = None
+    st = d.get("status") if isinstance(d, dict) else None
+    if st == "needs_confirmation":
+        final = "Przygotowałem akcję. Czeka na Twoje zatwierdzenie."
+    elif st in ("denied", "error") or (ost and d is None and "zablokowan" in ost.lower()):
+        why = (d or {}).get("reason") if isinstance(d, dict) else ost
+        final = f"Nie mogę tego wykonać. Powód: {why}"
+    elif final == "echo":
+        final = "Oto, co znalazłem w bazie:\n" + _czytelnie((d or {}).get("data", d) if d is not None else ost)
     return _msg(body, [{"type": "text", "text": final}], "end_turn")
+
+
+def _czytelnie(x, wciecie: str = "", ile: list | None = None) -> str:
+    """Wynik narzędzia jako lista w markdown (zamiast surowego JSON). Max ~40 linii."""
+    ile = ile if ile is not None else [0]
+    linie = []
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if ile[0] > 40:
+                break
+            if isinstance(v, (dict, list)):
+                if v:
+                    linie.append(f"{wciecie}- **{k}**:")
+                    linie.append(_czytelnie(v, wciecie + "  ", ile))
+            elif v not in (None, ""):
+                ile[0] += 1
+                linie.append(f"{wciecie}- {k}: {v}")
+    elif isinstance(x, list):
+        for v in x[:10]:
+            linie.append(_czytelnie(v, wciecie, ile))
+    else:
+        ile[0] += 1
+        linie.append(f"{wciecie}{x}")
+    return "\n".join(l for l in linie if l)
 
 
 def _msg(body: dict, content: list, stop: str) -> dict:
