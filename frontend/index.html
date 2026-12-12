@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KMP Zimowo · Portal wewnętrzny</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' fill='%23213a6b'/></svg>">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">Przejdź do treści</a>
+  <header class="topbar" data-testid="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M12 7v10M8 10.5l8 3M16 10.5l-8 3" class="brand-flake"/></svg>
+      <div><p class="brand-name">KMP Zimowo</p><p class="brand-sub">Portal wewnętrzny</p></div>
+    </div>
+    <p class="fiction" data-testid="fiction-banner">Jednostka fikcyjna · dane syntetyczne</p>
+    <div class="who">
+      <div id="officer" class="officer" data-testid="officer"></div>
+      <label class="role-field"><span>Rola</span>
+        <select id="role-switcher" data-testid="role-switcher"></select>
+      </label>
+      <button id="chat-toggle" class="btn chat-toggle" data-testid="chat-toggle">Asystent</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="sidebar" aria-label="Moduły" data-testid="nav"><ul id="nav-list"></ul></nav>
+
+    <main id="main" class="main" tabindex="-1" data-testid="main"></main>
+
+    <aside class="chat" aria-labelledby="chat-title" data-testid="chat">
+      <header class="chat-head">
+        <h2 id="chat-title">Asystent</h2>
+        <p class="sub">Działa w granicach uprawnień Twojej roli</p>
+      </header>
+      <ol id="chat-log" class="chat-log" aria-live="polite" data-testid="chat-log"></ol>
+      <div id="quick" class="quick" aria-label="Szybkie polecenia"></div>
+      <form id="chat-form" class="chat-form" data-testid="chat-form">
+        <label for="chat-input">Wiadomość do asystenta</label>
+        <div class="chat-row">
+          <textarea id="chat-input" rows="2" data-testid="chat-input" placeholder="np. sprawdź pojazd ZZI 12345"></textarea>
+          <button id="chat-send" class="btn btn-primary" type="submit" data-testid="chat-send">Wyślij</button>
+        </div>
+      </form>
+    </aside>
+  </div>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" data-testid="toasts"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

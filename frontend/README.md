@@ -1,0 +1,17 @@
+# Portal KMP Zimowo (frontend)
+
+Strona fikcyjnej komendy z asystentem AI. Czysty HTML, CSS i JS (moduły ES), bez budowania i bez Node.
+
+    cd frontend && python3 -m http.server 5173
+    # http://localhost:5173/?rola=dyzurny
+
+- `?rola=` wybiera rolę na starcie (13 ról jak w bazie). Przełącznik ról jest też w pasku górnym.
+- `?agent=http://localhost:8000/chat` przełącza czat z mocka na prawdziwe API.
+  Żądanie: `POST {role, message, history}`. Odpowiedź: `{status: "ok"|"odmowa"|"do_zatwierdzenia"|"brak", tool, text, action?}`,
+  gdzie `action = {id, tool, opis, czasownik, czas}`.
+- Dane: mock w `js/data.js` (nazwy pól jak w `db/schema.sql`). Role i narzędzia też tam.
+- Dziennik odkryć i decyzji: `window.__portal.dziennik` (później trafi do panelu logów).
+
+Selektory e2e (`data-testid`): `role-switcher`, `nav-<moduł>`, `tiles`, `tile`, `table-<moduł>`, `row`, `row-open`, `detail`, `back-btn`,
+`masked-value`, `reveal-btn`, `revealed-value`, `pending-actions`, `pending-action` (`data-status`), `approve-btn`, `reject-btn`, `undo-btn`,
+`chat-input`, `chat-send`, `chat-msg-user`, `chat-msg-agent` (`data-status`), `chat-tool`, `quick-action`, `toasts`.
