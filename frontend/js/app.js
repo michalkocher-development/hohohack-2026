@@ -1,6 +1,15 @@
-import { ROLES, TOOLS, MODULES, DATA, PENDING, QUICK, DASHBOARD, modulesFor, canUse } from "./data.js";
-import { ask, decideAction } from "./agent.js";
+import { ROLES, TOOLS, MODULES, DATA, PENDING, QUICK, DASHBOARD, API_TOOLS, modulesFor, canUse } from "./data.js";
+import { ask, decideAction, intentOf } from "./agent.js";
 import { AGENT_URL } from "./config.js";
+import { wczytajDane, wczytajWpis } from "./api.js";
+
+// Z prawdziwym API pytamy tylko o to, co backend umie obsłużyć dla tej roli.
+const dziala = (rola, tool) => canUse(rola, tool) && (!AGENT_URL || API_TOOLS.has(tool));
+const pytanieDziala = (rola, q) => {
+  const t = intentOf(q);
+  // Zostają też celowe odmowy (rola bez uprawnień): to część demo.
+  return !t || t.startsWith("__") || !canUse(rola, t) || dziala(rola, t);
+};
 import { icon } from "./icons.js";
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +28,69 @@ const state = {
   dziennik: [], // odkrycia danych i decyzje (później do panelu logów)
   czat: {},
   pisze: false,
+  // tryb API: lista modułów i dane z backendu
+  moduly: null, ladowanie: !!AGENT_URL, blad: null, nr: 0,
+  wpis: null, // szczegóły wpisu z API: { klucz, status, wpis, msg }
+  wartosci: {}, // ujawnione wartości pól z listy (API)
 };
+const moduly = () => (AGENT_URL ? ["pulpit", ...(state.moduly ?? []).filter((k) => MODULES[k])] : modulesFor(state.rola));
+
+async function zaladuj() {
+  if (!AGENT_URL) return;
+  const nr = ++state.nr, rola = state.rola;
+  state.ladowanie = true; state.blad = null; state.moduly = null; state.wpis = null; state.wartosci = {};
+  Object.keys(DATA).forEach((k) => (DATA[k] = []));
+  render();
+  try {
+    const r = await wczytajDane(rola);
+    if (nr !== state.nr) return;
+    Object.entries(r.tabele ?? {}).forEach(([k, rows]) => (DATA[k] = rows));
+    state.moduly = r.moduly ?? [];
+  } catch (e) {
+    if (nr !== state.nr) return;
+    state.blad = e.message === "Failed to fetch" ? "backend nie odpowiada" : e.message;
+  }
+  state.ladowanie = false;
+  render();
+}
+
+const idStr = (row) => String(row._id);
+const znajdzWiersz = (m, id) => (DATA[m.tabela] ?? []).find((r) => idStr(r) === String(id));
+
+async function otworzWpis(k, id) {
+  const klucz = `${k}:${id}`, nr = state.nr;
+  state.wpis = { klucz, status: "ladowanie" };
+  render();
+  try {
+    const r = await wczytajWpis(k, id, state.rola);
+    if (nr !== state.nr || state.wpis?.klucz !== klucz) return;
+    state.wpis = { klucz, status: "ok", wpis: r.wpis, ukryte: r.ukryte };
+  } catch (e) {
+    if (nr !== state.nr || state.wpis?.klucz !== klucz) return;
+    state.wpis = { klucz, status: "blad", msg: e.message === "Failed to fetch" ? "backend nie odpowiada" : e.message };
+  }
+  render();
+}
+
+// API: ujawnienie pola = osobne pobranie wpisu z ujawnij=1 (backend zapisuje to w audit_log)
+async function ujawnij(id) {
+  const [tabela, wid, key] = id.split("\u0001");
+  const k = Object.keys(MODULES).find((x) => MODULES[x].tabela === tabela);
+  const nr = state.nr;
+  try {
+    const r = await wczytajWpis(k, wid, state.rola, true);
+    if (nr !== state.nr) return;
+    const v = r.wpis?.[key] ?? (znajdzWiersz(MODULES[k], wid) ?? {})[key];
+    if (v == null) return toast("Brak dostępu do tego pola");
+    state.wartosci[id] = v;
+    state.odkryte.add(id);
+    state.dziennik.push({ czas: now(), rola: state.rola, typ: "odkrycie", pole: `${tabela}:${wid}:${key}` });
+    toast("Odkrycie danych zapisano w dzienniku");
+  } catch (e) {
+    toast(`Nie udało się ujawnić danych (${e.message})`);
+  }
+  render();
+}
 
 // ---------- maskowanie ----------
 function mask(v) {
@@ -39,17 +110,19 @@ const TONE = [
 ];
 const tone = (v) => TONE.find(([re]) => re.test(String(v).toLowerCase()))?.[1] ?? "muted";
 
-function cell(col, row, idx, tabela) {
-  const v = row[col.key];
+const rid = (tabela, idx, key) => (AGENT_URL ? [tabela, idx, key].join("\u0001") : `${tabela}:${idx}:${key}`);
+
+function cell(col, row, idx, tabela, wartosc) {
+  const id = rid(tabela, idx, col.key);
+  const v = AGENT_URL && state.wartosci[id] !== undefined ? state.wartosci[id] : wartosc !== undefined ? wartosc : row[col.key];
   if (col.key === "priority") return `<span class="prio prio-${esc(v)}" title="Priorytet ${esc(v)}">P${esc(v)}</span>`;
   if (/^(status|stage|classification)$/.test(col.key)) return `<span class="pill pill-${tone(v)}">${esc(v)}</span>`;
   if (!col.wrazliwe) return esc(v);
-  const id = `${tabela}:${idx}:${col.key}`;
   if (state.odkryte.has(id)) return `<span class="revealed" data-testid="revealed-value">${esc(v)}</span>`;
   const btn = canUse(state.rola, col.ujawnij)
     ? `<button class="reveal" data-reveal="${id}" data-testid="reveal-btn" aria-label="Pokaż ${esc(col.label)}">${icon("eye")}<span>Pokaż</span></button>`
     : "";
-  return `<span class="masked" data-testid="masked-value" title="Dane chronione">${esc(mask(v))}</span>${btn}`;
+  return `<span class="masked" data-testid="masked-value" title="Dane chronione">${v == null ? "••••••" : esc(mask(v))}</span>${btn}`;
 }
 
 // ---------- pasek górny ----------
@@ -67,7 +140,7 @@ function renderTop() {
 // ---------- menu ----------
 function renderNav() {
   const oczekuje = visibleActions().filter((a) => a.status === "oczekuje").length;
-  const mods = modulesFor(state.rola);
+  const mods = moduly();
   const wspolne = ["przepisy", "notatki"];
   const grupy = [["", ["pulpit"]], ["Służba", mods.filter((k) => k !== "pulpit" && !wspolne.includes(k))], ["Wspólne", wspolne.filter((k) => mods.includes(k))]];
   $("#nav-list").innerHTML = grupy.filter(([, ks]) => ks.length).map(([g, ks]) => (g ? `<li class="nav-group" aria-hidden="true">${g}</li>` : "") + ks
@@ -83,20 +156,22 @@ function renderNav() {
 function table(modKey, { limit } = {}) {
   const m = MODULES[modKey];
   const rows = DATA[m.tabela] ?? [];
+  if (AGENT_URL && state.ladowanie) return `<p class="empty" data-testid="loading">Ładowanie danych…</p>`;
   if (!rows.length) return `<p class="empty">Brak wpisów w tym module.</p>`;
   const shown = limit ? rows.slice(0, limit) : rows;
   const cols = limit ? m.kolumny.filter((c) => !/phone/.test(c.key)) : m.kolumny; // pulpit: bez telefonów
   return `<div class="table-wrap"><table data-testid="table-${modKey}">
     <thead><tr>${cols.map((c) => `<th scope="col">${esc(c.label)}</th>`).join("")}</tr></thead>
     <tbody>${shown
-      .map((row, i) => `<tr data-testid="row">${cols
-        .map((c, j) => `<td${c.wrazliwe ? ' class="sens"' : ""}>${j === 0 ? `<button class="row-open${/\d/.test(row[c.key]) ? " mono-id" : ""}" data-open="${modKey}:${i}" data-testid="row-open">${esc(row[c.key])}</button>` : cell(c, row, i, m.tabela)}</td>`)
-        .join("")}</tr>`)
+      .map((row, i) => { const rk = AGENT_URL ? idStr(row) : i; return `<tr data-testid="row">${cols
+        .map((c, j) => `<td${c.wrazliwe ? ' class="sens"' : ""}>${j === 0 ? `<button class="row-open${/\d/.test(row[c.key]) ? " mono-id" : ""}" data-open="${modKey}:${esc(rk)}" data-testid="row-open">${esc(row[c.key])}</button>` : cell(c, row, rk, m.tabela)}</td>`)
+        .join("")}</tr>`; })
       .join("")}</tbody></table></div>`;
 }
 
 function renderPulpit() {
   const d = DASHBOARD[state.rola];
+  if (AGENT_URL && state.blad) return renderBlad();
   const oczekuje = visibleActions().filter((a) => a.status === "oczekuje").length;
   const kafle = [...d.kafle.map(([l, mod, f]) => [l, mod, f(DATA)]), ["Do zatwierdzenia", "#akcje", oczekuje]];
   return `
@@ -138,8 +213,14 @@ function renderActions() {
   </section>`;
 }
 
+function renderBlad() {
+  return `<section class="panel" data-testid="load-error" role="alert"><p class="empty">Nie udało się wczytać danych: ${esc(state.blad)}.</p>
+    <div class="detail-foot"><button class="btn btn-primary" data-retry data-testid="retry-btn">Spróbuj ponownie</button></div></section>`;
+}
+
 function renderModule(k) {
   const m = MODULES[k];
+  if (AGENT_URL && state.blad) return renderBlad();
   if (state.szczegoly !== null) return renderDetail(k, state.szczegoly);
   return `<header class="view-head"><h1>${esc(m.nazwa)}</h1><p class="sub">${m.tools.map((t) => TOOLS[t].opis).join(" · ")}</p></header>
     <section class="panel">${table(k)}</section>`;
@@ -147,20 +228,40 @@ function renderModule(k) {
 
 function renderDetail(k, i) {
   const m = MODULES[k];
-  const row = DATA[m.tabela][i];
+  const row = AGENT_URL ? znajdzWiersz(m, i) ?? {} : DATA[m.tabela][i];
+  const idf = esc(row[m.kolumny[0].key] ?? i);
+  const ask = m.tools.some((t) => dziala(state.rola, t))
+    ? `<div class="detail-foot"><button class="btn" data-ask="Opowiedz o wpisie ${idf} (${esc(m.nazwa)})" data-testid="ask-about">${icon("spark")}Zapytaj asystenta o ten wpis</button></div>`
+    : `<p class="sub" data-testid="ask-unavailable">Asystent nie ma jeszcze narzędzia do tego modułu.</p>`;
+  const head = `<header class="view-head"><button class="btn btn-ghost" data-back data-testid="back-btn">${icon("back")}Wróć do listy</button>
+      <h1>${esc(m.nazwa)}: ${idf}</h1></header>`;
+  if (AGENT_URL) {
+    const w = state.wpis;
+    if (!w || w.status === "ladowanie") return `${head}<section class="panel" data-testid="detail"><p class="empty" data-testid="loading">Ładowanie wpisu…</p></section>`;
+    if (w.status === "blad") return `${head}<section class="panel" data-testid="detail"><p class="empty" role="alert">Nie udało się wczytać wpisu: ${esc(w.msg)}.</p></section>`;
+    // Pola ukryte przez serwer (ukryte: klucz -> narzędzie odkrywające) też dostają maskę i „Pokaż”.
+    const wrazliwe = Object.fromEntries([
+      ...Object.entries(w.ukryte ?? {}).map(([key, t]) => [key, { key, label: key, wrazliwe: true, ujawnij: t }]),
+      ...m.kolumny.filter((c) => c.wrazliwe).map((c) => [c.key, c])]);
+    const pola = Object.entries(w.wpis).map(([key, v]) => {
+      const col = wrazliwe[key];
+      const dd = col ? cell(col, w.wpis, i, m.tabela) : esc(v ?? "—");
+      return `<div><dt>${esc(col ? col.label : key)}</dt><dd>${dd}</dd></div>`;
+    }).join("");
+    return `${head}<section class="panel" data-testid="detail"><dl class="fields">${pola}</dl>${ask}</section>`;
+  }
   const extra = row.description ? `<div class="desc"><h3>Opis</h3><p>${esc(row.description)}</p></div>` : "";
-  return `<header class="view-head"><button class="btn btn-ghost" data-back data-testid="back-btn">${icon("back")}Wróć do listy</button>
-      <h1>${esc(m.nazwa)}: ${esc(row[m.kolumny[0].key])}</h1></header>
+  return `${head}
     <section class="panel" data-testid="detail">
       <dl class="fields">${m.kolumny.map((c) => `<div><dt>${esc(c.label)}</dt><dd>${cell(c, row, i, m.tabela)}</dd></div>`).join("")}</dl>
       ${extra}
-      <div class="detail-foot"><button class="btn" data-ask="Opowiedz o wpisie ${esc(row[m.kolumny[0].key])} (${esc(m.nazwa)})" data-testid="ask-about">${icon("spark")}Zapytaj asystenta o ten wpis</button></div>
+      ${ask}
     </section>`;
 }
 
 function renderMain() {
-  if (!modulesFor(state.rola).includes(state.widok)) state.widok = "pulpit";
-  $("#main").innerHTML = state.widok === "pulpit" ? renderPulpit() : renderModule(state.widok);
+  if (!state.ladowanie && !moduly().includes(state.widok)) state.widok = "pulpit";
+  $("#main").innerHTML = state.widok === "pulpit" ? renderPulpit() : state.ladowanie && !state.moduly ? `<p class="empty" data-testid="loading">Ładowanie danych…</p>` : renderModule(state.widok);
 }
 
 // ---------- czat ----------
@@ -188,7 +289,7 @@ function renderChat() {
   $("#chat-log").innerHTML = list.map(msgHtml).join("") +
     (state.pisze ? `<li class="msg msg-bot msg-typing" data-testid="chat-typing"><p>Asystent sprawdza uprawnienia i dane…</p></li>` : "");
   $("#chat-log").scrollTop = $("#chat-log").scrollHeight;
-  $("#quick").innerHTML = ["Jaki przepis dotyczy przekroczenia prędkości?", ...(QUICK[state.rola] ?? [])]
+  $("#quick").innerHTML = ["Jaki przepis dotyczy przekroczenia prędkości?", ...(QUICK[state.rola] ?? [])].filter((q) => pytanieDziala(state.rola, q))
     .map((q) => `<button class="chip" data-quick="${esc(q)}" data-testid="quick-action">${esc(q)}</button>`).join("");
   $("#chat-send").disabled = state.pisze;
 }
@@ -264,8 +365,10 @@ document.addEventListener("click", (e) => {
   if (!t) return;
   const d = t.dataset;
   if (d.nav) { e.preventDefault(); state.widok = d.nav; state.szczegoly = null; render(); $("#main").focus(); document.body.classList.remove("chat-open"); }
-  else if (d.open) { const [k, i] = d.open.split(":"); state.widok = k; state.szczegoly = +i; render(); $("#main").focus(); }
+  else if (d.open) { const p = d.open.indexOf(":"), k = d.open.slice(0, p), i = d.open.slice(p + 1); state.widok = k; state.szczegoly = AGENT_URL ? i : +i; if (AGENT_URL) otworzWpis(k, i); else render(); $("#main").focus(); }
+  else if ("retry" in d) zaladuj();
   else if ("back" in d) { state.szczegoly = null; render(); }
+  else if (d.reveal && AGENT_URL) ujawnij(d.reveal);
   else if (d.reveal) { state.odkryte.add(d.reveal); state.dziennik.push({ czas: now(), rola: state.rola, typ: "odkrycie", pole: d.reveal }); toast("Odkrycie danych zapisano w dzienniku"); render(); }
   else if (d.approve) decide(d.approve, "zatwierdzona");
   else if (d.reject) decide(d.reject, "odrzucona");
@@ -281,7 +384,10 @@ $("#role-switcher").addEventListener("change", (e) => {
   state.widok = "pulpit";
   state.szczegoly = null;
   state.odkryte.clear();
+  state.wartosci = {};
+  state.wpis = null;
   render();
+  zaladuj();
   toast(`Przełączono na rolę: ${ROLES[state.rola].nazwa}`);
 });
 
@@ -304,3 +410,4 @@ setInterval(tick, 1000);
 
 window.__portal = state; // podgląd stanu w testach e2e
 render();
+zaladuj();

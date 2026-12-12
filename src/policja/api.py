@@ -17,13 +17,13 @@ from pydantic import BaseModel
 
 from .agent.graph import build_graph, make_config
 from .admin import router as admin_router
-from .db import db_path, get_conn, load_xlsx
+from .dane import router as dane_router
+from .db import db_path, get_conn, load_xlsx, login_dla_roli
 from .facts import FactsIn, build_facts, verify_facts_sig
 from .tools.base import REGISTRY, ctx_for_login
 
 log = logging.getLogger("policja.api")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
-JEDNOSTKA_DEMO = 1
 CZASOWNIKI = {"dysponuj_patrol": "Wyślij patrol", "opublikuj_komunikat": "Opublikuj"}
 
 
@@ -36,20 +36,6 @@ class ChatIn(BaseModel):
 
 class DecyzjaIn(BaseModel):
     role: str
-
-
-def login_dla_roli(rola: str) -> str | None:
-    """Uproszczenie DEMO: rolę podaje przełącznik w interfejsie, bierzemy pierwszego aktywnego
-    użytkownika tej roli w jednostce 1. Docelowo tożsamość z podpisanych nagłówków/sesji."""
-    conn = get_conn()
-    try:
-        r = conn.execute(
-            "SELECT u.login FROM users u JOIN officers o ON o.officer_id=u.officer_id "
-            "WHERE u.role=? AND o.unit_id=? AND u.is_active=1 ORDER BY u.user_id LIMIT 1",
-            (rola, JEDNOSTKA_DEMO)).fetchone()
-    finally:
-        conn.close()
-    return r["login"] if r else None
 
 
 def _tekst(m: AIMessage) -> str:
@@ -210,6 +196,7 @@ def create_app(graph=None) -> FastAPI:
         return RedirectResponse("/admin.html")
 
     app.include_router(admin_router)
+    app.include_router(dane_router)
 
     @app.get("/health")
     def health():

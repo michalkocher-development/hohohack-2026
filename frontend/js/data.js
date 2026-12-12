@@ -50,6 +50,10 @@ export const roleTools = (rola) =>
   Object.keys(TOOLS).filter((t) => TOOLS[t].role === "*" || TOOLS[t].role.includes(rola));
 export const canUse = (rola, tool) => roleTools(rola).includes(tool);
 
+// Narzędzia, które naprawdę ma backend (src/policja/tools). Reszta działa tylko w mocku.
+export const API_TOOLS = new Set(["szukaj_przepisow", "sprawdz_osobe", "pokaz_zgloszenie", "przyjmij_zgloszenie",
+  "dysponuj_patrol", "opublikuj_komunikat", "akta_osobowe", "akta_postepowania"]);
+
 // Kolumny z wrazliwe: true są maskowane. ujawnij: narzędzie, które pozwala odkryć wartość.
 const c = (key, label, extra = {}) => ({ key, label, ...extra });
 const S = (key, label, ujawnij) => c(key, label, { wrazliwe: true, ujawnij });
