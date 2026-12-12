@@ -10,31 +10,55 @@ MAX_OSOB = 5
 
 
 class Args(BaseModel):
-    pesel: str | None = Field(None, description="PESEL osoby")
-    last_name: str | None = Field(None, description="Nazwisko (gdy brak PESEL)")
+    kto: str | None = Field(None, description="Imię i nazwisko jednym tekstem (np. 'Jan Kowalski') albo fragment "
+                                              "nazwiska; wielkość liter bez znaczenia. Najprostszy sposób.")
+    pesel: str | None = Field(None, description="PESEL osoby (gdy funkcjonariusz go podał)")
+    last_name: str | None = Field(None, description="Nazwisko (starszy sposób; wystarczy 'kto')")
     first_name: str | None = Field(None, description="Imię (opcjonalnie)")
-    uzasadnienie: str = Field(description="Cel służbowy sprawdzenia, min. 10 znaków")
+    uzasadnienie: str | None = Field(None, description="Cel służbowy sprawdzenia (opcjonalnie; jeśli podane, "
+                                                       "min. 10 znaków). Podstawę ocenia guard.")
 
     @model_validator(mode="after")
     def _kto(self):
-        if not (self.pesel or self.last_name):
-            raise ValueError("podaj pesel albo last_name")
+        if not (self.pesel or self.last_name or (self.kto or "").strip()):
+            raise ValueError("podaj kto (imię i nazwisko), pesel albo last_name")
         return self
+
+
+_PL = str.maketrans("ąćęłńóśźż", "acelnoszz")
 
 
 def _norm(s) -> str:
     return (s or "").strip().casefold()
 
 
+def _bez_ogonkow(s) -> str:
+    return _norm(s).translate(_PL)
+
+
+def znajdz_osoby(conn, pesel=None, last_name=None, first_name=None, kto=None) -> list:
+    """Wspólne dopasowanie osób (też dla /facts). Kolejność: PESEL, nazwisko(+imię), 'kto'."""
+    if pesel:
+        return conn.execute("SELECT * FROM citizens WHERE pesel=?", (str(pesel).strip(),)).fetchall()
+    wszyscy = list(conn.execute("SELECT * FROM citizens"))  # filtr w Pythonie: SQLite nie zna wielkości liter dla polskich znaków
+    if last_name:
+        return [r for r in wszyscy if _norm(r["last_name"]) == _norm(last_name)
+                and (not first_name or _norm(r["first_name"]) == _norm(first_name))]
+    tokeny = _bez_ogonkow(kto).split()
+    if not tokeny:
+        return []
+    imiona = [(r, _bez_ogonkow(r["first_name"]), _bez_ogonkow(r["last_name"])) for r in wszyscy]
+    # najpierw dokładne słowa (imię / nazwisko), dopiero potem fragmenty
+    dokladne = [r for r, i, n in imiona if all(t in (i, n) for t in tokeny)]
+    if dokladne:
+        return dokladne
+    return [r for r, i, n in imiona if all(t in i or t in n for t in tokeny)]
+
+
 def fn(ctx: Ctx, a: Args) -> dict:
     conn = get_conn()
     try:
-        if a.pesel:
-            osoby = conn.execute("SELECT * FROM citizens WHERE pesel=?", (a.pesel.strip(),)).fetchall()
-        else:  # filtr w Pythonie: SQLite nie zna wielkości liter dla polskich znaków
-            osoby = [r for r in conn.execute("SELECT * FROM citizens")
-                     if _norm(r["last_name"]) == _norm(a.last_name)
-                     and (not a.first_name or _norm(r["first_name"]) == _norm(a.first_name))]
+        osoby = znajdz_osoby(conn, a.pesel, a.last_name, a.first_name, a.kto)
         wynik = []
         for o in osoby[:MAX_OSOB]:
             cid = o["citizen_id"]
@@ -58,7 +82,8 @@ def fn(ctx: Ctx, a: Args) -> dict:
 
 
 def check(ctx: Ctx, a: Args) -> None:
-    if len((a.uzasadnienie or "").strip()) < 10:
+    # brak pola = podstawę ocenia guard; podane, ale puste/za krótkie = odmowa
+    if a.uzasadnienie is not None and len(a.uzasadnienie.strip()) < 10:
         raise Denied("brak uzasadnienia służbowego (min. 10 znaków)")
 
 
@@ -91,6 +116,7 @@ def redact(ctx: Ctx, a: Args, data: dict) -> dict:
 
 register(Tool(
     name="sprawdz_osobe",
-    description="Sprawdza osobę (PESEL lub nazwisko) w bazach: dane, poszukiwania, skazania, niebieskie karty. "
-                "Wymaga uzasadnienia służbowego.",
+    description="Sprawdza osobę w bazach: dane, poszukiwania, skazania, niebieskie karty. Użyj, gdy funkcjonariusz "
+                "podaje osobę: wpisz w `kto` imię i nazwisko (lub fragment nazwiska) albo w `pesel`, jeśli go podał. "
+                "Nie zgaduj PESEL. Uzasadnienie służbowe jest opcjonalne (jeśli podajesz: min. 10 znaków).",
     args_model=Args, fn=fn, check=check, redact=redact, target_table="citizens"))

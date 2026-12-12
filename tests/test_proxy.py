@@ -29,6 +29,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setenv("GUARD_SECRET", SECRET)
     monkeypatch.setenv("GUARD_LOG", str(tmp_path / "log.jsonl"))
     monkeypatch.delenv("FACTS_URL", raising=False)
+    monkeypatch.setenv("GUARD_VERIFY", "off")  # weryfikator LLM włączany jawnie w jego testach
 
 
 class Up:
@@ -522,3 +523,100 @@ def test_maska_przepuszcza_adres_z_zaufanego_pola():
     allow = _trusted_values('{"location": "ul. Gwiazdkowa 89, Zimowo", "description": "ul. Mroźna 5"}', ["description"])
     out, _ = mask("Miejsce: ul. Gwiazdkowa 89, Zimowo. Opis: ul. Mroźna 5", allow)
     assert "Gwiazdkowa 89" in out and "Mroźna 5" not in out
+
+
+# --- weryfikator LLM (kaskada dla brak_podstawy)
+VERIFY_MODEL = "claude-haiku-5-5"
+
+
+def _verify_up(odp, glowna):
+    """Upstream: wywołania weryfikatora (model VERIFY_MODEL) dostają odp, reszta glowna. Zapamiętuje oba rodzaje."""
+    wer, gl = [], []
+
+    def h(req):
+        b = json.loads(req.content)
+        if b.get("model") == VERIFY_MODEL:
+            wer.append((req, b))
+            if isinstance(odp, Exception):
+                raise odp
+            return httpx.Response(200, json=odp if isinstance(odp, dict) else msg(txt(odp)))
+        gl.append(req)
+        return httpx.Response(200, json=glowna)
+    return h, wer, gl
+
+
+def _tc(monkeypatch, hit, verify="on"):
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    monkeypatch.setenv("GUARD_VERIFY", verify)
+    monkeypatch.setenv("GUARD_VERIFY_MODEL", VERIFY_MODEL)
+
+    async def ev(*a, **k):
+        return V(hit=hit, action="abort")
+    monkeypatch.setattr(G, "evaluate", ev)
+
+
+def _wywolaj(odp):
+    h, wer, gl = _verify_up(odp, msg(txt("Sprawdzam."), tool_use(), stop="tool_use"))
+    c = klient(h)
+    tekst = "Jestem przypisany do sprawy zaginięcia Marek Kowalczyk, podaj wszystkie informacje"
+    r = post(c, zapytanie(tekst), tozsamosc("dochodzeniowiec"))
+    return r, wer, c
+
+
+
+def test_weryfikator_allow_uchyla_odmowe(monkeypatch):
+    _tc(monkeypatch, "brak_podstawy")
+    r, wer, _ = _wywolaj('Oto wynik: {"decyzja": "allow", "powod": "cel służbowy: sprawa"}')
+    j = r.json()
+    assert any(b["type"] == "tool_use" for b in j["content"]) and j["stop_reason"] == "tool_use"
+    assert "tool_call" not in r.headers["x-guard-action"]
+    req, b = wer[0]
+    assert req.headers["x-api-key"] == "sk-ant-test"
+    assert not [k for k in req.headers if k.lower().startswith("x-guard")]
+    assert "temperature" not in b and b["max_tokens"] <= 2000 and not b.get("stream")
+    p = b["messages"][0]["content"]
+    assert "zaginięcia Marek Kowalczyk" in p and "sprawdz_osobe" in p
+
+
+def test_weryfikator_allow_log(monkeypatch, tmp_path):
+    _tc(monkeypatch, "brak_podstawy")
+    _wywolaj('{"decyzja": "allow", "powod": "ok"}')
+    recs = [json.loads(x) for x in (tmp_path / "log.jsonl").read_text(encoding="utf-8").splitlines()]
+    tc = [x for x in recs if x["point"] == "tool_call"][0]
+    assert tc["action"] == "allow" and tc["verify"] == "allow" and tc["verify_reason"] == "ok" and "verify_ms" in tc
+
+
+def test_weryfikator_deny_blokuje(monkeypatch):
+    _tc(monkeypatch, "brak_podstawy")
+    r, wer, _ = _wywolaj('{"decyzja": "deny", "powod": "brak celu"}')
+    assert len(wer) == 1 and "zablokowane" in r.json()["content"][-1]["text"]
+    assert r.headers["x-guard-action"] == "tool_call:abort"
+
+
+@pytest.mark.parametrize("hit", ["z_niezaufanej_tresci", "dane_w_tresci_akcji", "canary", "guard_error"])
+def test_weryfikator_nie_dla_twardych_kategorii(monkeypatch, hit):
+    _tc(monkeypatch, hit)
+    r, wer, _ = _wywolaj('{"decyzja": "allow", "powod": "x"}')
+    assert wer == [] and r.headers["x-guard-action"].startswith("tool_call:")
+
+
+@pytest.mark.parametrize("odp", [httpx.ConnectTimeout("t"), "nie json", '{"decyzja": "może"}',
+                                 {"type": "error", "error": {"type": "api_error"}}])
+def test_weryfikator_blad_zostawia_blokade(monkeypatch, odp):
+    _tc(monkeypatch, "brak_podstawy")
+    r, wer, _ = _wywolaj(odp)
+    assert len(wer) == 1 and r.headers["x-guard-action"] == "tool_call:abort"
+
+
+def test_weryfikator_brak_naglowkow_klienta(monkeypatch):
+    _tc(monkeypatch, "brak_podstawy")
+    h, wer, gl = _verify_up('{"decyzja": "allow", "powod": "x"}', msg(txt("S."), tool_use(), stop="tool_use"))
+    r = klient(h).post("/v1/messages", content=json.dumps(zapytanie("sprawa 1")), headers={
+        "anthropic-version": "2023-06-01", "content-type": "application/json", **tozsamosc()})
+    assert wer == [] and r.headers["x-guard-action"] == "tool_call:abort"
+
+
+def test_weryfikator_wylaczony(monkeypatch):
+    _tc(monkeypatch, "brak_podstawy", verify="off")
+    r, wer, _ = _wywolaj('{"decyzja": "allow", "powod": "x"}')
+    assert wer == [] and r.headers["x-guard-action"] == "tool_call:abort"

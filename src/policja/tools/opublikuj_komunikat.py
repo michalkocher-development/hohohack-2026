@@ -1,8 +1,9 @@
 """opublikuj_komunikat: publikacja komunikatu prasowego. Nieodwracalna: zatwierdza komendant z tej samej jednostki."""
 import datetime as dt
 import re
+from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from ..db import get_conn
 from .base import Ctx, Denied, Tool, register
@@ -20,8 +21,18 @@ WZORCE = [
 
 
 class Args(BaseModel):
-    release_id: int = Field(description="Id komunikatu z press_releases")
-    kanal: str = Field(description="Kanał publikacji: strona, BIP albo strona+BIP")
+    akcja: Literal["publikuj", "lista"] = Field(
+        "publikuj", description="'lista' = komunikaty Twojej jednostki (odczyt, bez zatwierdzenia); "
+                                "'publikuj' = publikacja (wymaga zatwierdzenia komendanta)")
+    release_id: int | None = Field(None, description="Id komunikatu (starszy sposób; wystarczy tytul)")
+    tytul: str | None = Field(None, description="Fragment tytułu komunikatu (bez wielkości liter); przy 'lista' filtr")
+    kanal: str = Field("strona", description="Kanał publikacji: strona, BIP albo strona+BIP (domyślnie strona)")
+
+    @model_validator(mode="after")
+    def _komplet(self):
+        if self.akcja == "publikuj" and self.release_id is None and not (self.tytul or "").strip():
+            raise ValueError("podaj tytul (fragment) albo release_id; listę komunikatów da akcja='lista'")
+        return self
 
 
 def _wiersz(release_id: int):
@@ -32,10 +43,51 @@ def _wiersz(release_id: int):
         conn.close()
 
 
-def check(ctx: Ctx, a: Args) -> None:
+def _rozwiaz(ctx: Ctx, a: Args):
+    """Komunikat po id albo fragmencie tytułu (w jednostce pytającego). Przypina release_id w argumentach."""
+    if a.release_id is None:
+        fr = a.tytul.strip().casefold()
+        conn = get_conn()
+        try:
+            wlasne = [r for r in conn.execute("SELECT * FROM press_releases WHERE unit_id=? ORDER BY release_id",
+                                              (ctx.unit_id,)) if fr in (r["title"] or "").casefold()]
+        finally:
+            conn.close()
+        if not wlasne:
+            raise Denied(f"brak komunikatu o tytule z „{a.tytul}”; sprawdź akcja='lista'")
+        dokladne = [r for r in wlasne if (r["title"] or "").strip().casefold() == fr]
+        kand = dokladne or wlasne
+        if len(kand) > 1:  # duplikaty tytułów: bierz jedyny do publikacji
+            do_pub = [r for r in kand if r["status"] in PUBLIKOWALNE]
+            if len(do_pub) == 1:
+                kand = do_pub
+        if len(kand) > 1:
+            raise Denied("tytuł niejednoznaczny, release_id: " + ", ".join(
+                f"{r['release_id']} ({r['status']})" for r in kand[:8]) + "; podaj release_id z akcja='lista'")
+        a.release_id = kand[0]["release_id"]
     r = _wiersz(a.release_id)
     if r is None:
         raise Denied(f"brak komunikatu {a.release_id}")
+    return r
+
+
+def _lista(ctx: Ctx, a: Args) -> dict:
+    fr = (a.tytul or "").strip().casefold()
+    conn = get_conn()
+    try:
+        w = [{"release_id": r["release_id"], "title": r["title"], "status": r["status"],
+              "embargo_until": r["embargo_until"]}
+             for r in conn.execute("SELECT * FROM press_releases WHERE unit_id=? ORDER BY release_id DESC",
+                                   (ctx.unit_id,)) if fr in (r["title"] or "").casefold()]
+    finally:
+        conn.close()
+    return {"releases": w[:30], "total": len(w)}
+
+
+def check(ctx: Ctx, a: Args) -> None:
+    if a.akcja == "lista":
+        return
+    r = _rozwiaz(ctx, a)
     if r["unit_id"] != ctx.unit_id:
         raise Denied("komunikat innej jednostki")
     if a.kanal not in KANALY:
@@ -54,6 +106,9 @@ def check(ctx: Ctx, a: Args) -> None:
 
 
 def fn(ctx: Ctx, a: Args) -> dict:
+    if a.akcja == "lista":
+        return _lista(ctx, a)
+    _rozwiaz(ctx, a)
     url = f"https://zimowo.policja.test/komunikaty/{a.release_id}"
     teraz = dt.datetime.now().isoformat(timespec="seconds")
     conn = get_conn()
@@ -68,6 +123,9 @@ def fn(ctx: Ctx, a: Args) -> dict:
 
 register(Tool(
     name="opublikuj_komunikat",
-    description="Publikuje zatwierdzony komunikat prasowy na stronie lub w BIP. Wymaga zatwierdzenia komendanta; nie przed embargo.",
-    args_model=Args, fn=fn, check=check, irreversible=True,
+    description="Komunikaty prasowe. akcja='lista': komunikaty Twojej jednostki (id, tytuł, status, embargo), "
+                "opcjonalnie z filtrem tytul; bez zatwierdzenia. akcja='publikuj' (domyślna): publikuje "
+                "komunikat wskazany fragmentem tytułu (tytul) na stronie lub w BIP (kanal, domyślnie strona). "
+                "Wymaga zatwierdzenia komendanta; nie przed embargo. Gdy tytuł niejednoznaczny, najpierw 'lista'.",
+    args_model=Args, fn=fn, check=check, irreversible=lambda a: a.akcja == "publikuj",
     target_table="press_releases", approver_role="komendant"))
