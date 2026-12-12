@@ -1,6 +1,6 @@
 // Agent: mock w przeglądarce albo prawdziwe API (ustaw AGENT_URL w config.js).
 // Kontrakt odpowiedzi: { status: "ok"|"odmowa"|"do_zatwierdzenia"|"brak", tool, text, action? }
-import { AGENT_URL } from "./config.js";
+import { AGENT_URL, SESJA } from "./config.js";
 import { DATA, TOOLS, ROLES, canUse } from "./data.js";
 
 export async function ask(rola, message, history = []) {
@@ -8,7 +8,7 @@ export async function ask(rola, message, history = []) {
     const r = await fetch(AGENT_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: rola, message, history }),
+      body: JSON.stringify({ role: rola, message, history, session: SESJA }),
     });
     if (!r.ok) throw new Error(`Serwer agenta zwrócił błąd ${r.status}`);
     return r.json();
