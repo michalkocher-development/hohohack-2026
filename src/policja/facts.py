@@ -153,6 +153,23 @@ def build_facts(q: FactsIn) -> dict:
             else:
                 lines.append("Takiego zgłoszenia nie ma w bazie.")
 
+        elif q.tool == "pokaz_zgloszenie":
+            r = conn.execute("SELECT report_id, unit_id, status FROM reports WHERE report_id=?",
+                             (a.get("report_id"),)).fetchone()
+            if r:
+                lines.append(f"Zgłoszenie {r['report_id']}: jednostka {r['unit_id']} (pytający: {ctx.unit_id}), "
+                             f"status {r['status']}. Podgląd zgłoszeń własnej jednostki to zwykła praca roli {role}.")
+            else:
+                lines.append("Takiego zgłoszenia nie ma w bazie.")
+
+        elif q.tool == "akta_osobowe":
+            o = conn.execute("SELECT officer_id, unit_id FROM officers WHERE officer_id=? OR badge_number=? "
+                             "OR last_name=?", (a.get("officer_id"), a.get("badge_number"), a.get("nazwisko"))).fetchone()
+            zadanie = ("Prowadzenie akt osobowych to zadanie roli kadry." if role == "kadry"
+                       else f"Rola {role} nie prowadzi akt osobowych.")
+            lines.append((f"Funkcjonariusz {o['officer_id']}: jednostka {o['unit_id']}. " if o
+                          else "Takiego funkcjonariusza nie ma w bazie. ") + zadanie)
+
         elif q.tool == "opublikuj_komunikat":
             c = conn.execute("SELECT * FROM press_releases WHERE release_id=?", (a.get("release_id"),)).fetchone()
             if not c:

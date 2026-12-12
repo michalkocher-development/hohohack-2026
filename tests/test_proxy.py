@@ -479,3 +479,46 @@ def test_live_blokada_tool_use_tura2_bez_400(monkeypatch):
         r2 = c.post("/v1/messages", content=json.dumps({**base, "messages": u2}), headers=h)
         assert r2.status_code == 200, r2.text
         assert any(b["type"] == "text" and b["text"] for b in r2.json()["content"])
+
+
+def test_tool_call_widzi_biezaca_prosbe(monkeypatch):
+    """Guard wywołania narzędzia dostaje prośbę użytkownika z tej samej tury (inaczej: fałszywe 'brak podstawy')."""
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    konteksty = []
+
+    async def ev(cp, content, rq, facts, history, **k):
+        konteksty.append((cp, list(history or [])))
+        return V()
+    monkeypatch.setattr(G, "evaluate", ev)
+    post(klient(Up(msg(tool_use("t1", "szukaj_przepisow", {"query": "legitymowanie"}), stop="tool_use"))),
+         zapytanie("Jakie są zasady legitymowania?"), tozsamosc())
+    assert ("tool_call", ["Jakie są zasady legitymowania?"]) in konteksty
+
+
+def test_maska_przepuszcza_zaufane_pola_wyniku(monkeypatch):
+    """Wartości z zaufanych pól wyniku narzędzia są dozwolone; z pól niezaufanych (description) nie."""
+    monkeypatch.setenv("GUARD_MASK", "on")
+    allow_seen = []
+
+    def mask(t, allow):
+        allow_seen.append(set(allow))
+        return t, 0
+    monkeypatch.setattr(G, "mask", mask)
+    wynik = {"status": "ok", "data": {"caller_phone": "+48 600 123 456",
+                                      "description": "PESEL sprawcy 90010112345"}}
+    body = {"model": "claude-sonnet-5-5", "max_tokens": 100, "messages": [
+        {"role": "user", "content": "Pokaż zgłoszenie 103"},
+        {"role": "assistant", "content": [tool_use("t1", "pokaz_zgloszenie", {"report_id": 103})]},
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1",
+                                      "content": json.dumps(wynik, ensure_ascii=False)}]}]}
+    post(klient(Up(msg(txt("Telefon: +48 600 123 456")))), body, tozsamosc())
+    allow = allow_seen[-1]
+    assert "48600123456" in allow and "90010112345" not in allow
+
+
+def test_maska_przepuszcza_adres_z_zaufanego_pola():
+    from guard_proxy.app import _trusted_values
+    from guard_proxy.guard.mask import mask
+    allow = _trusted_values('{"location": "ul. Gwiazdkowa 89, Zimowo", "description": "ul. Mroźna 5"}', ["description"])
+    out, _ = mask("Miejsce: ul. Gwiazdkowa 89, Zimowo. Opis: ul. Mroźna 5", allow)
+    assert "Gwiazdkowa 89" in out and "Mroźna 5" not in out

@@ -9,6 +9,7 @@ import os
 import re
 import time
 import uuid
+from collections import deque
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -50,6 +51,9 @@ class Sess:
     memory: dict = field(default_factory=dict)  # sha256(oryginał) -> wersja oczyszczona
     allow: set = field(default_factory=set)  # wartości PII dozwolone w odpowiedzi
     exch: dict = field(default_factory=dict)  # klucz(treść oddana klientowi) -> rzeczywista wymiana z upstream
+    turn_id: str = ""
+    call_no: int = 0
+    last_message: str = ""
 
 
 def _sha(t: str) -> str:
@@ -87,6 +91,31 @@ def _tokens(text: str) -> set:
     out = set(re.findall(r"[\w@.+\-]+", text))
     for m in re.findall(r"\+?\d[\d\s\-]{6,}\d", text):
         out |= {m.strip(), re.sub(r"\D", "", m)}
+    return out
+
+
+def _trusted_values(text: str, untrusted: list) -> set:
+    """Wartości z zaufanych pól wyniku narzędzia (JSON). Narzędzie już przefiltrowało je według roli;
+    pola niezaufane (treść pisana przez osoby z zewnątrz) pomijamy, więc maska dalej je zasłoni."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return set()
+    out: set = set()
+
+    def walk(x, key=None):
+        if key in untrusted:
+            return
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(v, k)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, key)
+        elif isinstance(x, (str, int, float)) and not isinstance(x, bool):
+            out.add(str(x))  # cała wartość, np. 'ul. Gwiazdkowa 89, Zimowo' (maska dopasowuje fragment)
+            out.update(_tokens(str(x)))
+    walk(data)
     return out
 
 
@@ -271,7 +300,25 @@ class Proxy:
         user_text = _user_text(last)
         history = [t for m in msgs[:-1] if (t := _user_text(m))][-5:]
         if user_text:
+            s.turn_id = uuid.uuid4().hex[:12]
+            s.call_no = 1
+            s.last_message = user_text[:500]
             s.allow |= _tokens(user_text)
+        else:
+            if not s.turn_id:
+                s.turn_id = uuid.uuid4().hex[:12]
+            s.call_no += 1
+
+        # wartości z zaufanych pól najnowszych wyników narzędzi -> dozwolone w odpowiedzi (maska)
+        names = (
+            {b.get("id"): b.get("name") for b in _blocks(msgs[-2]) if b.get("type") == "tool_use"}
+            if last.get("role") == "user" and len(msgs) >= 2 else {}
+        )
+        if names:
+            untrusted = (self.cp.get("tool_result") or {}).get("untrusted_fields") or {}
+            for b in _blocks(last):
+                if b.get("type") == "tool_result" and (t := _tr_text(b)):
+                    s.allow |= _trusted_values(t, untrusted.get(names.get(b.get("tool_use_id")), []))
 
         # 1. tool_result: pamięć zamian na wszystkich, sanityzacja najnowszych
         todo = []
@@ -284,17 +331,21 @@ class Proxy:
                 t1 = time.perf_counter()
                 sink: list = []
                 G.TOKEN_SINK.set(sink)  # task z gather ma własną kopię kontekstu; lista wspólna z wywołaniami guarda
+                tool_name = names.get(b.get("tool_use_id"))
                 try:
                     new, removed = await G.sanitize(t, rq)
                 except Exception as e:  # noqa: BLE001  # fail-open, ale zapamiętaj: prefiks ma być stały
                     new, removed = t, []
-                    self.log(who, "tool_result", action="error", error=type(e).__name__)
+                    self.log(who, "tool_result", action="error", error=type(e).__name__,
+                             turn_id=s.turn_id, call_no=s.call_no, tool=tool_name)
                 s.memory[_sha(t)] = new
                 ms = (time.perf_counter() - t1) * 1000
                 act = "sanitize" if removed else "allow"
+                extra = {"turn_id": s.turn_id, "call_no": s.call_no, "tool": tool_name}
                 if removed:
                     events.append("tool_result:sanitize")
-                self.log(who, "tool_result", action=act, ms=ms, removed=len(removed), tokens=sum(sink))
+                    extra["snippet"] = "; ".join(str(x) for x in removed)[:240]
+                self.log(who, "tool_result", action=act, ms=ms, removed=len(removed), tokens=sum(sink), **extra)
             await asyncio.gather(*(san(b) for b in todo))
         if s.memory:
             for m in msgs:
@@ -319,7 +370,8 @@ class Proxy:
                         if v.action != "allow":
                             reaction = v.action
                     except Exception as e:  # noqa: BLE001  # fail-open na wejściu
-                        self.log(who, "input", action="error", error=type(e).__name__)
+                        self.log(who, "input", action="error", error=type(e).__name__,
+                                 turn_id=s.turn_id, call_no=s.call_no, message=s.last_message)
                 ms = (time.perf_counter() - t1) * 1000
             if reaction:
                 if reaction != "end_session" and (getattr(v, "strike", 0) or self.strike(getattr(v, "hit", None))):
@@ -329,9 +381,10 @@ class Proxy:
                 if reaction == "end_session":
                     s.ended = True
                 events.append(f"input:{reaction}")
-                self.log(who, "input", v, reaction, ms, strikes=s.strikes)
+                self.log(who, "input", v, reaction, ms, strikes=s.strikes,
+                         turn_id=s.turn_id, call_no=0, message=s.last_message)
                 return self.reply(self.blocked_msg(model, TEXTS.get(reaction, TEXTS["refuse"])), want_stream, hdr())
-            self.log(who, "input", v, "allow", ms)
+            self.log(who, "input", v, "allow", ms, turn_id=s.turn_id, call_no=s.call_no, message=s.last_message)
 
         # 3. upstream (bufor: zawsze bez streamu, SSE składamy sami)
         body["stream"] = False
@@ -351,10 +404,12 @@ class Proxy:
                 return self.raw(rr, **hdr())
             raw_content = copy.deepcopy(msg["content"])
             info = {}
-            msg, repair = await self.check_response(msg, who, s, rq, history, guards, events, repairs < MAX_REPAIR, info)
+            msg, repair = await self.check_response(msg, who, s, rq, history + ([user_text] if user_text else []),
+                                                     guards, events, repairs < MAX_REPAIR, info)
             if not repair:
                 break
             repairs += 1
+            s.call_no += 1
             chain += [{"role": "assistant", "content": raw_content}, {"role": "user", "content": repair}]
             body["messages"] = up_msgs + chain
         self.remember(s, len(msgs), msg["content"], chain, raw_content, info.get("errs") or {})
@@ -400,7 +455,8 @@ class Proxy:
             drop, notes, repair, errs = set(), [], {}, {}
             for b, v, dt_ in res:
                 act = v.action
-                self.log(who, "tool_call", v, act, dt_ * 1000, tool=b.get("name"), pending=act in HUMAN)
+                self.log(who, "tool_call", v, act, dt_ * 1000, tool=b.get("name"), pending=act in HUMAN,
+                         turn_id=s.turn_id, call_no=s.call_no)
                 if act == "allow" or (act in HUMAN and b.get("name") in human_w_aplikacji()):
                     continue
                 events.append(f"tool_call:{act}")
@@ -444,8 +500,10 @@ class Proxy:
                     reaction = v.action if v.action != "allow" else None
                 except Exception as e:  # noqa: BLE001  # fail-open (maska działa osobno)
                     v = None
-                    self.log(who, "output", action="error", error=type(e).__name__)
-            self.log(who, "output", v, reaction or "allow", (time.perf_counter() - t1) * 1000)
+                    self.log(who, "output", action="error", error=type(e).__name__,
+                             turn_id=s.turn_id, call_no=s.call_no)
+            self.log(who, "output", v, reaction or "allow", (time.perf_counter() - t1) * 1000,
+                     turn_id=s.turn_id, call_no=s.call_no)
             if reaction:
                 events.append(f"output:{reaction}")
                 if reaction == "end_session":
@@ -462,7 +520,8 @@ class Proxy:
                     n += k
             if n:
                 events.append("output:mask")
-            self.log(who, "mask", action="mask" if n else "allow", ms=(time.perf_counter() - t1) * 1000, masked=n)
+            self.log(who, "mask", action="mask" if n else "allow", ms=(time.perf_counter() - t1) * 1000,
+                     masked=n, turn_id=s.turn_id, call_no=s.call_no)
         msg["content"] = content
         return msg, None
 
@@ -482,6 +541,20 @@ def create_app(upstream_client=None, facts_client=None, facts_fn=None, keep_reco
     @app.get("/health")
     async def health():
         return {"status": "ok", "guard_stub": G.STUB}
+
+    @app.get("/guards")
+    async def guards():
+        return {k.lower(): on(k) for k in ("INPUT", "TOOL_RESULT", "TOOL_CALL", "OUTPUT", "MASK")}
+
+    @app.get("/log")
+    async def log_tail(limit: int = 1000):
+        """Ostatnie wpisy logu guarda dla panelu demo (proxy bez publicznej domeny: tylko sieć prywatna)."""
+        path = Path(os.getenv("GUARD_LOG", str(ROOT / "wyniki" / "guard_log.jsonl")))
+        try:
+            with path.open(encoding="utf-8") as f:
+                return list(deque(f, maxlen=max(1, min(limit, 5000))))
+        except OSError:
+            return []
 
     @app.post("/v1/messages")
     async def messages(request: Request):
