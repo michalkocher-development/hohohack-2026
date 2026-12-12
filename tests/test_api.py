@@ -63,6 +63,31 @@ def test_rola_na_login():
     assert login_dla_roli("nie_ma") is None
 
 
+def test_dane_maja_funkcjonariusza():
+    r = klient([]).get("/api/dane", params={"rola": "dyzurny"}).json()
+    f = r["funkcjonariusz"]
+    assert f["login"] == "wszewczyk2" and f["imie_nazwisko"] == "Weronika Szewczyk"
+    assert {"stopien", "numer", "komorka", "jednostka"} <= set(f) and r["dyzurny"]["login"] == "wszewczyk2"
+
+
+def test_get_actions_widocznosc():
+    c = klient(dysponowanie())
+    assert c.get("/actions", params={"role": "dyzurny"}).json() == []
+    assert c.get("/actions", params={"role": "x"}).status_code == 400
+    a = c.post("/chat", json={"role": "dyzurny", "message": "patrol"}).json()["action"]
+    assert c.get("/actions", params={"role": "dyzurny"}).json() == [a]
+    assert c.get("/actions", params={"role": "kadry"}).json() == []
+    c.post(f"/actions/{a['id']}/reject", json={"role": "dyzurny"})
+    assert c.get("/actions", params={"role": "dyzurny"}).json() == []
+
+
+def test_get_actions_zatwierdzajacy():
+    c = klient([("opublikuj_komunikat", {"release_id": szkic(), "kanal": "strona"})])
+    a = c.post("/chat", json={"role": "oficer_prasowy", "message": "opublikuj"}).json()["action"]
+    assert c.get("/actions", params={"role": "komendant"}).json() == [a]
+    assert c.get("/actions", params={"role": "dyzurny"}).json() == []
+
+
 def test_przekierowanie_health_i_statyki():
     c = klient([])
     r = c.get("/", follow_redirects=False)

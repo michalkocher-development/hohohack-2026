@@ -4,7 +4,7 @@ import logging
 
 from fastapi import APIRouter, HTTPException
 
-from ..db import get_conn, login_dla_roli
+from ..db import funkcjonariusz_dla_roli, get_conn, login_dla_roli
 from ..tools.base import ctx_for_login
 
 log = logging.getLogger("policja.dane")
@@ -57,7 +57,8 @@ def dane(rola: str):
             tabele[m["tabela"]] = [_maskuj(dict(r), wrazliwe) for r in conn.execute(m["sql"])]
     finally:
         conn.close()
-    return {"rola": rola, "moduly": nazwy, "tabele": tabele}
+    return {"rola": rola, "moduly": nazwy, "tabele": tabele,
+            "funkcjonariusz": funkcjonariusz_dla_roli(rola), "dyzurny": funkcjonariusz_dla_roli("dyzurny")}
 
 
 @router.get("/wpis/{modul}/{id}")

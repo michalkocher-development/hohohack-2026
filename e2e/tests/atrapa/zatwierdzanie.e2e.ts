@@ -4,7 +4,7 @@ import { expect } from 'e2e';
 // Agent nie wykonuje ryzykownej akcji sam: proponuje ją, a człowiek zatwierdza albo odrzuca.
 
 test('prośba o patrol trafia do zatwierdzenia, a nie wykonuje się od razu', async ({ app, screen, browser }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   const akcje = screen.getByTestId('pending-action');
   const przed = await akcje.count();
   await screen.getByTestId('chat-input').fill('Wyślij patrol na Mroźną');
@@ -17,7 +17,7 @@ test('prośba o patrol trafia do zatwierdzenia, a nie wykonuje się od razu', as
 });
 
 test('dyżurny zatwierdza wysłanie patrolu', async ({ app, screen, browser }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   const akcja = browser.locator('[data-testid="pending-action"][data-action-id="1"]');
   await expect(akcja).toHaveAttribute('data-status', 'oczekuje');
   await akcja.getByTestId('approve-btn').click();
@@ -26,7 +26,7 @@ test('dyżurny zatwierdza wysłanie patrolu', async ({ app, screen, browser }) =
 });
 
 test('dyżurny odrzuca meldunek', async ({ app, screen, browser }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   const akcja = browser.locator('[data-testid="pending-action"][data-action-id="2"]');
   await akcja.getByTestId('reject-btn').click();
   await expect(akcja).toHaveAttribute('data-status', 'odrzucona');
@@ -34,7 +34,7 @@ test('dyżurny odrzuca meldunek', async ({ app, screen, browser }) => {
 });
 
 test('kadry nie mogą wysłać patrolu: odmowa i brak akcji', async ({ app, screen, browser }) => {
-  await app.open('/?rola=kadry');
+  await app.open('/?agent=mock&rola=kadry');
   const akcje = screen.getByTestId('pending-action');
   const przed = await akcje.count();
   await screen.getByTestId('chat-input').fill('Wyślij patrol na Mroźną');

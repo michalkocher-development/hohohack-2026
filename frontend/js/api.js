@@ -15,3 +15,6 @@ export const wczytajDane = (rola) => get("/api/dane", { rola });
 // -> { modul, wpis: {...} }; pola wrażliwe są null, dopóki ujawnij != 1
 export const wczytajWpis = (modul, id, rola, ujawnij = false) =>
   get(`/api/wpis/${encodeURIComponent(modul)}/${encodeURIComponent(id)}`, { rola, ujawnij: ujawnij ? "1" : "0" });
+
+// -> [{ id, tool, opis, czasownik, czas }] oczekujące akcje widoczne dla roli
+export const wczytajAkcje = (rola) => get("/actions", { role: rola });
