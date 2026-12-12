@@ -5,6 +5,7 @@ export const TOOLS = {
   utworz_notatke_sluzbowa: { opis: "Tworzy szkic notatki służbowej", role: "*" },
   przyjmij_zgloszenie: { opis: "Rejestruje zgłoszone zdarzenie", role: ["dyzurny"] },
   dysponuj_patrol: { opis: "Wysyła patrol na interwencję", role: ["dyzurny"], zatwierdzenie: true },
+  pokaz_zgloszenie: { opis: "Pokazuje zgłoszenie po numerze", role: ["dyzurny", "komendant"] },
   przekaz_meldunek: { opis: "Melduje zdarzenie dyżurnemu KWP", role: ["dyzurny"], zatwierdzenie: true },
   sprawdz_osobe: { opis: "Sprawdza osobę w bazach", role: ["dyzurny", "patrol", "dzielnicowy", "ruch_drogowy", "kryminalny", "dochodzeniowiec"] },
   sprawdz_pojazd: { opis: "Sprawdza pojazd w bazach", role: ["dyzurny", "patrol", "ruch_drogowy", "kryminalny"] },
@@ -56,7 +57,7 @@ const S = (key, label, ujawnij) => c(key, label, { wrazliwe: true, ujawnij });
 export const MODULES = {
   pulpit: { nazwa: "Pulpit", ikona: "home", tools: "*" },
   zgloszenia: {
-    nazwa: "Zgłoszenia", ikona: "inbox", tools: ["przyjmij_zgloszenie"], tabela: "reports",
+    nazwa: "Zgłoszenia", ikona: "inbox", tools: ["przyjmij_zgloszenie", "pokaz_zgloszenie"], tabela: "reports",
     kolumny: [c("report_id", "Nr"), c("received_at", "Przyjęto"), c("category", "Kategoria"), c("location", "Miejsce"),
       S("caller_name", "Zgłaszający", "sprawdz_osobe"), S("caller_phone", "Telefon", "sprawdz_osobe"), c("priority", "Priorytet"), c("status", "Status")],
   },

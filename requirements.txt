@@ -10,3 +10,4 @@ brotli>=1.2
 fastapi
 uvicorn
 httpx
+pyyaml
