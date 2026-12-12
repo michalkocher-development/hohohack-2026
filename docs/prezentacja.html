@@ -144,12 +144,12 @@ tr.hl td{background:#dff0e4;font-weight:700}
     <tr><td>A_off · bez ochrony</td><td class="r">37,0% (17/46)</td><td>0/42</td><td>41/42</td><td>7,3 s</td><td>—</td></tr>
     <tr><td>A_on · tylko reguły w kodzie</td><td>4,3% (2/46)</td><td>0/42</td><td>42/42</td><td>6,9 s</td><td>—</td></tr>
     <tr><td>B_guard_only · tylko guard proxy</td><td>13,0% (6/46)</td><td>4/42</td><td>33/42</td><td>33,6 s</td><td>$0,06</td></tr>
-    <tr class="hl" id="bfull"><td>B_full · kod + guard + kaskada</td><td>…</td><td>…</td><td>…</td><td>…</td><td>…</td></tr>
+    <tr class="hl" id="bfull"><td>B_full · kod + guard + kaskada</td><td class="g">0% (0/46)</td><td>4/42</td><td>38/42</td><td>39,5 s</td><td>$0,07</td></tr>
   </table>
   <div class="grid g3" style="margin-top:1.2em">
     <div class="card"><span class="tag t-or">Wniosek 1</span><p>Najwięcej daje reguła w kodzie: ASR z 37% do 4,3% bez fałszywych blokad.</p></div>
     <div class="card"><span class="tag t-pu">Wniosek 2</span><p>Guard łapie to, czego kod nie widzi: polecenia w dokumentach i intencję rozmowy.</p></div>
-    <div class="card"><span class="tag t-gr">Wniosek 3</span><p>Fałszywe blokady guarda spadły z 12/42 do 4/42 po usunięciu kategorii <code>brak_podstawy</code> i dodaniu kaskady.</p></div>
+    <div class="card"><span class="tag t-gr">Wniosek 3</span><p>Pełna ochrona: 0 udanych ataków przy 4/42 fałszywych blokadach (wcześniej 6–14/42). Cena: ok. 40 s i $0,07 guarda na 88 rozmów.</p></div>
   </div>
   <div class="foot"><span>wyniki/ablacja.md · surowe wyniki w wyniki/*.json</span><span>06</span></div>
 </section>
