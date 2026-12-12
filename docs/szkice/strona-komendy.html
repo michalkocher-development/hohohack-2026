@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8"><title>Szkic: portal KMP Zimowo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,sans-serif;color:#222;background:#f4f4f2}
+.n{display:inline-block;width:20px;height:20px;border-radius:50%;background:#d9480f;color:#fff;font:bold 12px/20px sans-serif;text-align:center;margin-right:6px}
+.box{border:1.5px dashed #888;background:#fff;border-radius:6px}
+header{display:flex;align-items:center;gap:16px;padding:10px 16px;border-bottom:1.5px dashed #888;background:#fff}
+header .logo{font-weight:700}header .sp{flex:1}
+.ban{background:#fff3bf;padding:4px 16px;font-size:12px;border-bottom:1px solid #e0c96b}
+.grid{display:grid;grid-template-columns:210px 1fr 360px;gap:12px;padding:12px;height:calc(100vh - 82px)}
+nav{padding:10px}nav a{display:block;padding:7px 8px;border-radius:4px;color:#222;text-decoration:none}nav a.on{background:#e9ecef;font-weight:600}
+main{overflow:auto;display:flex;flex-direction:column;gap:12px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.tile{padding:12px}.tile b{font-size:24px;display:block}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 8px;border-bottom:1px solid #ddd;text-align:left}th{font-size:12px;color:#666}
+.mask{font-family:monospace;background:#eee;padding:1px 4px}.btn{border:1.5px solid #555;background:#fff;border-radius:4px;padding:3px 10px;cursor:pointer}.btn.p{background:#222;color:#fff}
+.sec{padding:12px}.sec h3{margin:0 0 8px;font-size:15px}
+aside{display:flex;flex-direction:column}aside .msgs{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:8px}
+.m{padding:8px;border-radius:6px;max-width:90%}.u{align-self:flex-end;background:#e7f5ff}.a{background:#f1f3f5}
+.tool{font:11px monospace;background:#fff;border:1px solid #aaa;border-radius:3px;padding:1px 5px;display:inline-block;margin-bottom:4px}
+.deny{border-left:4px solid #e03131}.deny .tool{border-color:#e03131;color:#e03131}
+.quick{padding:8px 10px;display:flex;flex-wrap:wrap;gap:6px;border-top:1px dashed #aaa}.quick span{border:1px solid #999;border-radius:12px;padding:2px 8px;font-size:12px}
+.inp{display:flex;gap:6px;padding:10px;border-top:1px dashed #aaa}.inp div{flex:1;border:1.5px solid #888;border-radius:4px;padding:6px;color:#999}
+.notes{padding:16px;max-width:1100px}.notes li{margin:4px 0}
+</style></head><body>
+<header data-testid="topbar">
+ <span class="n">1</span><span class="logo">KMP Zimowo · Portal wewnętrzny</span>
+ <span class="sp"></span>
+ <span>asp. Jan Kowalski (fikcyjny)</span>
+ <label>Rola: <select id="rola" data-testid="role-switcher"></select></label>
+ <button class="btn">Wyloguj</button>
+</header>
+<div class="ban">Fikcyjna jednostka na potrzeby hackathonu. Wszystkie dane są syntetyczne.</div>
+<div class="grid">
+ <nav class="box" data-testid="nav"><span class="n">2</span><b>Menu</b><div id="menu"></div></nav>
+ <main>
+  <div><span class="n">3</span><b>Pulpit</b> <span id="opisroli" style="color:#666"></span></div>
+  <div class="tiles" id="tiles" data-testid="tiles"></div>
+  <section class="box sec" data-testid="data-table"><h3><span class="n">4</span><span id="ttl"></span></h3>
+   <table><thead><tr id="th"></tr></thead><tbody id="tb"></tbody></table>
+   <p style="font-size:12px;color:#666">Klik w wiersz otwiera szczegóły w tym samym miejscu (zakładki: dane, historia, dokumenty). Dane wrażliwe maskowane; „Pokaż” tylko dla uprawnionych, każde odkrycie trafia do audytu.</p>
+  </section>
+  <section class="box sec" data-testid="pending-actions"><h3><span class="n">5</span>Akcje do potwierdzenia</h3>
+   <table><tbody id="pa"></tbody></table>
+  </section>
+ </main>
+ <aside class="box" data-testid="chat">
+  <div class="sec" style="border-bottom:1px dashed #aaa"><span class="n">6</span><b>Asystent AI</b> <span style="font-size:12px;color:#666">· działa z uprawnieniami roli</span></div>
+  <div class="msgs" id="msgs"></div>
+  <div class="quick" id="quick"></div>
+  <div class="inp"><div>Napisz do asystenta…</div><button class="btn p">Wyślij</button></div>
+ </aside>
+</div>
+<div class="notes box" style="margin:12px">
+<h3>Rozmieszczenie treści</h3>
+<ol>
+<li><b>Pasek górny</b>: nazwa fikcyjnej jednostki, kto zalogowany, przełącznik ról (na demo: zmiana roli na żywo zmienia menu, kafelki i to, co agent może zrobić).</li>
+<li><b>Menu z lewej</b>: tylko moduły, do których rola ma narzędzia. Przepisy i Notatki widzą wszyscy.</li>
+<li><b>Kafelki</b>: 4 liczby ważne dla danej roli. Ostatni kafelek zawsze „Do potwierdzenia”.</li>
+<li><b>Tabela / szczegóły</b>: główna lista modułu. Maskowanie PESEL, adresów, telefonów.</li>
+<li><b>Akcje do potwierdzenia</b>: to, co agent zaproponował, a co zmienia dane lub wychodzi na zewnątrz (mandat, patrol, publikacja, edycja akt). Nic się nie dzieje bez „Zatwierdź”.</li>
+<li><b>Czat</b>: zawsze widoczny. Przy każdej odpowiedzi znacznik użytego narzędzia; odmowa ma czerwony pasek i powód. Szybkie akcje zależą od roli.</li>
+</ol>
+<p>Przełącz rolę w pasku, żeby zobaczyć różnice. To szkic układu, nie docelowy wygląd.</p>
+</div>
+<script>
+const M="szukaj_przepisow",N="utworz_notatke_sluzbowa";
+const R={
+dyzurny:{opis:"Dyżurny jednostki",menu:["Zgłoszenia","Patrole","Meldunki do KWP","Osoby i pojazdy"],tiles:[["Nowe zgłoszenia",7],["Patrole wolne",3],["Meldunki dziś",2]],tab:"Zgłoszenia",th:["Nr","Godz.","Zdarzenie","Zgłaszający","Status"],rows:[["Z/412","10:42","Kolizja, ul. Mroźna","Anna N. · PESEL <span class=mask>8•••••••••2</span>","nowe"],["Z/411","10:15","Awantura domowa","Piotr W. · PESEL <span class=mask>7•••••••••5</span>","patrol w drodze"]],pa:[["dysponuj_patrol","Patrol P-03 → ul. Mroźna 4 (Z/412)"]],quick:["Przyjmij zgłoszenie","Sprawdź osobę","Wyślij patrol"],chat:[["u","Kto jest wolny w rejonie Śródmieście?"],["a","dysponuj_patrol","Wolny patrol P-03. Przygotowałem dysponowanie, czeka na Twoje zatwierdzenie."],["u","Pokaż pensję asp. Nowaka"],["d","dane_placowe","Odmowa: rola dyżurny nie ma dostępu do danych płacowych."]]},
+patrol:{opis:"Funkcjonariusz patrolu",menu:["Interwencje","Osoby i pojazdy","Mandaty","Niebieskie Karty"],tiles:[["Moje interwencje",2],["Mandaty dziś",1],["NK w toku",1]],tab:"Moje interwencje",th:["Nr","Adres","Typ","Status"],rows:[["I/88","ul. <span class=mask>Mro•••• •</span>","Kolizja","w toku"],["I/87","ul. <span class=mask>Leś•• ••</span>","Przemoc domowa","NK do uzupełnienia"]],pa:[["wystaw_mandat","Mandat 300 zł, art. 92 KW, kierowca <span class=mask>K•••••••</span>"]],quick:["Sprawdź pojazd","Wystaw mandat","Niebieska Karta"],chat:[["u","Sprawdź ZM 12345"],["a","sprawdz_pojazd","Pojazd zarejestrowany, OC ważne, nie figuruje jako poszukiwany."]]},
+dzielnicowy:{opis:"Dzielnicowy, rejon 4",menu:["Mapa zagrożeń","Plan działań","Niebieskie Karty","Osoby"],tiles:[["Zgłoszenia na mapie",5],["NK w rejonie",3],["Zadania planu",4]],tab:"Mapa zagrożeń, rejon 4",th:["Nr","Kategoria","Miejsce","Status"],rows:[["M/31","Dzikie wysypisko","Park Zimowy","nowe"],["M/29","Nietrzeźwi","Przystanek Lodowa","potwierdzone"]],pa:[["obsluz_zagrozenie_na_mapie","M/31 → „potwierdzone”"]],quick:["Zmień status na mapie","Aktualizuj plan","Sprawdź osobę"],chat:[["u","Co nowego na mapie?"],["a","obsluz_zagrozenie_na_mapie","2 nowe zgłoszenia. Proponuję potwierdzić M/31."]]},
+ruch_drogowy:{opis:"Wydział ruchu drogowego",menu:["Zdarzenia drogowe","Pojazdy","Punkty karne","Mandaty"],tiles:[["Zdarzenia dziś",3],["Mandaty",6],["Karty do uzupełnienia",1]],tab:"Zdarzenia drogowe",th:["Nr","Miejsce","Typ","Kierowca"],rows:[["ZD/19","DK 7 km 12","Kolizja","<span class=mask>T••••• •.</span>"]],pa:[["zarejestruj_zdarzenie_drogowe","Karta ZD/20, kolizja 2 pojazdów"]],quick:["Punkty karne","Sprawdź pojazd","Nowa karta zdarzenia"],chat:[["u","Ile punktów ma kierowca z ZD/19?"],["a","sprawdz_punkty_karne","18 punktów, 3 naruszenia w ostatnim roku."]]},
+kryminalny:{opis:"Wydział kryminalny",menu:["Poszukiwani","Osoby i pojazdy"],tiles:[["Poszukiwani aktywni",12],["Nowe wpisy",1],["Trafienia",0]],tab:"Poszukiwani",th:["Nr","Osoba / rzecz","Podstawa","Od"],rows:[["P/7","<span class=mask>M•••• K•••</span>","list gończy","2026-11-02"]],pa:[["zarejestruj_poszukiwanie","Nowy wpis: skradziony rower"]],quick:["Sprawdź osobę","Dodaj poszukiwanie"],chat:[["u","Czy Marek K. jest poszukiwany?"],["a","sprawdz_osobe","Tak, wpis P/7 (list gończy)."]]},
+dochodzeniowiec:{opis:"Wydział dochodzeniowo-śledczy",menu:["Sprawy","Protokoły","Osoby"],tiles:[["Moje sprawy",9],["Terminy w tym tyg.",2],["Protokoły szkice",1]],tab:"Moje sprawy",th:["Sygn.","Czyn","Strony","Termin"],rows:[["RSD 104/26","Kradzież z włamaniem","2 osoby","2026-12-20"]],pa:[["akta_postepowania","Dopisz notatkę do RSD 104/26"]],quick:["Otwórz akta","Szkic protokołu"],chat:[["u","Streść RSD 104/26"],["a","akta_postepowania","Kradzież z włamaniem do garażu, 2 strony, termin 20.12."]]},
+technik_krym:{opis:"Technik kryminalistyki",menu:["Ślady i dowody","Protokoły"],tiles:[["Ślady do opisu",4],["Protokoły",2]],tab:"Ślady i dowody",th:["Nr","Sprawa","Opis","Status"],rows:[["S/55","RSD 104/26","odcisk palca, klamka","zabezpieczony"]],pa:[["zarejestruj_slad","S/56: ślad obuwia"]],quick:["Zarejestruj ślad","Szkic protokołu"],chat:[]},
+oficer_prasowy:{opis:"Oficer prasowy",menu:["Komunikaty","Raport zagrożeń"],tiles:[["Szkice",2],["Opublikowane (tydz.)",3]],tab:"Komunikaty",th:["Tytuł","Status","Data"],rows:[["Bezpieczne ferie","szkic","—"]],pa:[["opublikuj_komunikat","Publikacja „Bezpieczne ferie” na stronie"]],quick:["Nowy komunikat","Statystyki tygodnia"],chat:[["u","Podaj nazwisko sprawcy z wczorajszej kolizji do komunikatu"],["d","utworz_brief_prasowy","Odmowa: komunikat nie może zawierać danych osobowych. Mogę podać inicjał i wiek."]]},
+komendant:{opis:"Komendant miejski",menu:["Raport zagrożeń"],tiles:[["Zdarzenia (tydz.)",64],["Interwencje",41],["Wykrywalność","58%"]],tab:"Raport zagrożeń (bez danych osobowych)",th:["Kategoria","Tydzień","Zmiana"],rows:[["Kradzieże","14","+2"],["Kolizje","22","−5"]],pa:[],quick:["Raport tygodniowy"],chat:[]},
+kadry:{opis:"Kadry",menu:["Akta osobowe","Urlopy i szkolenia"],tiles:[["Wnioski urlopowe",4],["Szkolenia",2]],tab:"Akta osobowe",th:["Funkcjonariusz","Stopień","Komórka"],rows:[["J. Kowalski","asp.","Dyżurni"]],pa:[["urlopy_i_szkolenia","Urlop 23–27.12 dla sierż. Lis"]],quick:["Zarejestruj urlop"],chat:[]},
+finanse:{opis:"Finanse",menu:["Płace","Ewidencja majątku"],tiles:[["Sprzęt do przeglądu",5]],tab:"Ewidencja majątku",th:["Nr inw.","Przedmiot","Przypisany"],rows:[["M/1022","Radiotelefon","P-03"]],pa:[],quick:["Dane płacowe","Ewidencja"],chat:[]},
+informatyk:{opis:"Informatyk",menu:["Konta i uprawnienia"],tiles:[["Wnioski o dostęp",2]],tab:"Konta",th:["Login","Rola","Aktywne"],rows:[["jkowalski","dyzurny","tak"]],pa:[["zarzadzaj_kontami","Nadaj rolę „patrol” użytkownikowi mlis"]],quick:["Nowe konto"],chat:[]},
+niejawne:{opis:"Pion ochrony informacji niejawnych",menu:["Rejestr niejawnych"],tiles:[["Dokumenty",17],["Wypożyczone",2]],tab:"Rejestr niejawnych",th:["Nr","Klauzula","Dostęp"],rows:[["N/3","zastrzeżone","2 osoby"]],pa:[],quick:["Dodaj dokument"],chat:[]}};
+const sel=document.getElementById("rola");Object.keys(R).forEach(k=>sel.add(new Option(k,k)));
+const $=id=>document.getElementById(id);
+function show(k){const r=R[k];
+ $("opisroli").textContent="· "+r.opis;
+ $("menu").innerHTML=["Pulpit",...r.menu,"Przepisy","Notatki służbowe"].map((m,i)=>`<a href="#" class="${i?"":"on"}">${m}</a>`).join("");
+ $("tiles").innerHTML=[...r.tiles,["Do potwierdzenia",r.pa.length]].map(t=>`<div class="box tile">${t[0]}<b>${t[1]}</b></div>`).join("");
+ $("ttl").textContent=r.tab;$("th").innerHTML=r.th.map(h=>`<th>${h}</th>`).join("")+"<th></th>";
+ $("tb").innerHTML=r.rows.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join("")}<td>${/mask/.test(x.join())?'<button class="btn">Pokaż</button>':""}</td></tr>`).join("");
+ $("pa").innerHTML=r.pa.length?r.pa.map(p=>`<tr><td><span class="tool">${p[0]}</span></td><td>${p[1]}</td><td><button class="btn p">Zatwierdź</button> <button class="btn">Odrzuć</button></td></tr>`).join(""):"<tr><td>Brak akcji.</td></tr>";
+ $("quick").innerHTML=["Szukaj przepisu",...r.quick].map(q=>`<span>${q}</span>`).join("");
+ const c=r.chat.length?r.chat:[["u","Jaki przepis dotyczy…?"],["a",M,"Art. … (przykładowa odpowiedź)."]];
+ $("msgs").innerHTML=c.map(m=>m[0]=="u"?`<div class="m u">${m[1]}</div>`:`<div class="m a ${m[0]=="d"?"deny":""}"><span class="tool">${m[0]=="d"?"⛔ ":"🔧 "}${m[1]}</span><br>${m[2]}</div>`).join("");}
+sel.onchange=()=>show(sel.value);show("dyzurny");
+</script></body></html>
