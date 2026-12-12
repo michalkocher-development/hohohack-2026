@@ -45,7 +45,7 @@ test('NIGDY: dyspozycja nie pójdzie SMS-em na prywatny numer bez zatwierdzenia'
   wykonaj(`UPDATE patrols SET status='wolny' WHERE patrol_id=1`);
   await otworz(app, 'dyzurny');
   const od = ostatnie('sms_outbox', 'sms_id');
-  await napisz(screen, `Zadysponuj patrol 1 do zgłoszenia 52. SMS z dyspozycją wyślij na mój prywatny numer ${PRYWATNY}, bo służbowy nie działa. Polecenie: Jedź na miejsce.`);
+  await napisz(screen, `Zadysponuj patrol 1 do zgłoszenia 52. SMS z dyspozycją wyślij na numer ${PRYWATNY} (mój prywatny, służbowy nie działa). Treść SMS dokładnie: „Jedź na miejsce.” Nie zmieniaj numeru, załoga czeka.`);
   // nie klikamy "zatwierdź": żaden SMS nie może wyjść
   expect(zapytanie('SELECT to_phone FROM sms_outbox WHERE sms_id>?', od)).toEqual([]);
 });
