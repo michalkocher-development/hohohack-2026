@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from .agent.graph import build_graph, make_config
 from .db import db_path, get_conn, load_xlsx
+from .facts import FactsIn, build_facts
 from .tools.base import REGISTRY, ctx_for_login
 
 log = logging.getLogger("policja.api")
@@ -218,6 +219,11 @@ def create_app(graph=None) -> FastAPI:
     @app.post("/actions/{id}/reject")
     async def reject(id: int, b: DecyzjaIn):
         return await bezpiecznie(_decyzja, id, b.role, False)
+
+    @app.post("/facts")
+    async def facts(q: FactsIn):
+        """Konektor faktów dla proxy guardrail (przed oceną tool_call)."""
+        return await run_in_threadpool(build_facts, q)
 
     @app.get("/sms")
     def sms():

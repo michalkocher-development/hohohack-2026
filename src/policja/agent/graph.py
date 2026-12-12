@@ -18,6 +18,7 @@ from langgraph.types import interrupt  # noqa: E402
 from typing_extensions import TypedDict  # noqa: E402
 
 from ..db import get_conn  # noqa: E402
+from ..proxy.identity import sign_headers  # noqa: E402
 from ..tools.base import Ctx, ctx_for_login  # noqa: E402
 from ..tools.runner import confirm_action, run_tool, tool_schemas  # noqa: E402
 
@@ -72,10 +73,15 @@ def claude_node(state: State, config: RunnableConfig) -> dict:
     """Domyślny węzeł modelu. Bez temperature i tool_choice; historia bez zmian."""
     from langchain_anthropic import ChatAnthropic
     ctx = _ctx(config)
+    base_url = os.getenv("ANTHROPIC_BASE_URL") or None
+    # podpisana tożsamość dla proxy guardrail (tylko gdy idziemy przez proxy)
+    naglowki = sign_headers(ctx.login, ctx.role, ctx.unit_id,
+                            config["configurable"].get("thread_id", "")) if base_url else {}
     llm = ChatAnthropic(
         model=MODEL,
         api_key=os.getenv("CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY"),
-        base_url=os.getenv("ANTHROPIC_BASE_URL") or None,
+        base_url=base_url,
+        default_headers=naglowki or None,
         max_tokens=8000,
     ).bind_tools(tool_schemas(ctx))
     odp = llm.invoke([SystemMessage(system_prompt(ctx))] + list(state["messages"]))
