@@ -20,3 +20,16 @@ jobs:
           docker run -d --name hohohack-ci -e PORT=9090 -p 127.0.0.1:9090:9090 hohohack
           trap 'docker logs hohohack-ci; docker rm -f hohohack-ci' EXIT
           curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:9090/health
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: pip install -r requirements.txt
+      - name: Pytest
+        run: python -m pytest -q
