@@ -242,7 +242,7 @@ function renderDrawer(turn) {
   });
 
   return `
-    <div class="drawer">
+    <div class="drawer" data-testid="turn-drawer">
       <div class="drawer-msg-box">
         <p class="drawer-msg">${esc(turn.message)}</p>
         <div class="drawer-meta">
@@ -253,7 +253,7 @@ function renderDrawer(turn) {
       </div>
 
       ${turn.blocked && turn.block_reason ? `
-        <div class="block-callout">
+        <div class="block-callout" data-testid="block-callout">
           ${svg("block", "ico")}
           <div>
             <strong>${esc(turn.block_reason)}</strong>
@@ -290,7 +290,7 @@ function renderDrawer(turn) {
                 }
 
                 return `
-                  <div class="step-item">
+                  <div class="step-item" data-testid="step-${esc(step.status)}">
                     <div class="step-item-head">
                       <div class="step-item-title">
                         ${statusIcon(step.status, icoCls)}
@@ -361,8 +361,8 @@ function renderTurns() {
     const timeShort = formatTime(turn.ts);
 
     return `
-      <article class="card ${cardCls}">
-        <div class="card-head" data-turn="${esc(turn.id)}" role="button" tabindex="0" aria-expanded="${isExpanded}">
+      <article class="card ${cardCls}" data-testid="turn-card">
+        <div class="card-head" data-testid="turn-head" data-turn="${esc(turn.id)}" role="button" tabindex="0" aria-expanded="${isExpanded}">
           <div class="card-top">
             <div class="card-title-col">
               <div class="card-msg" title="${esc(turn.message)}">${esc(turn.message)}</div>
@@ -508,3 +508,7 @@ document.getElementById("turns-list").addEventListener("keydown", (e) => {
 
 refresh();
 setInterval(refresh, 4000);
+
+// Powrót do portalu z tą samą rolą i sesją (zapisane przez portal).
+const portalUrl = sessionStorage.getItem("portalUrl");
+if (portalUrl) document.getElementById("portal-link").href = portalUrl;
