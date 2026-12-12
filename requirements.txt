@@ -6,3 +6,4 @@ langchain-anthropic
 anthropic
 python-dotenv
 truststore
+brotli>=1.2
