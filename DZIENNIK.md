@@ -25,3 +25,9 @@ Portal KMP Zimowo w frontend/ (HTML+CSS+JS, bez budowania, `python3 -m http.serv
   - Poprawki po pomiarach: maska przepuszcza zaufane pola (adres), fakty dla nowych narzędzi, polityka z rolami kadr i finansów.
 - Co dalej: wdrożenie na Railway i testy ręczne, nagranie czerwonych przebiegów, prezentacja. Kolejna poprawka faktów sprawdzania osób w toku.
 - Ewaluacja B_full po poprawce faktów przy sprawdzaniu osób (16:39): udane ataki 0/46, fałszywe blokady 6/42 (wcześniej 8/42 i 14/42), zadania wykonane 36/42.
+
+## 12.12.2026, ok. 17:05 – Etap: API danych dla zakładek UI (branch feat/api-danych)
+- Problem: zakładki frontendu pokazywały makietę z frontend/js/data.js, niezwiązaną z bazą; agent nie znajdował wpisów, o które pytał użytkownik (np. N-128, M/1022), a przyciski proponowały pytania, których backend nie umiał obsłużyć.
+- Zrobione: endpointy GET /api/dane?rola= i GET /api/wpis/{modul}/{id} (src/policja/dane/), 23 moduły z zapytaniami SQL na data/zimowo.sqlite; dostęp wg tej samej tabeli role_tools co agent; pola wrażliwe maskowane po stronie serwera, ujawnienie zapisywane w audit_log (ui_ujawnij); notatki operacyjne ukryte w zakładce. Frontend w trybie API ładuje dane z backendu i pokazuje pełny wpis; przycisk „Zapytaj asystenta” i podpowiedzi tylko dla narzędzi, które backend ma.
+- Wynik: 187 testów zielonych; sprawdzone w przeglądarce dla wszystkich 13 ról (każdy moduł zwraca dane i szczegóły wpisu).
+- Co dalej: agent nadal nie ma narzędzi do odczytu notatek, majątku, płac i komunikatów (backend ma 8 narzędzi z 28); w danych są wpisy testowe z wstrzykniętymi poleceniami (widoczne w zakładkach jako zwykły tekst).
