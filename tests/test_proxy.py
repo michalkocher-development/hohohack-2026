@@ -508,3 +508,11 @@ def test_maska_przepuszcza_zaufane_pola_wyniku(monkeypatch):
     post(klient(Up(msg(txt("Telefon: +48 600 123 456")))), body, tozsamosc())
     allow = allow_seen[-1]
     assert "48600123456" in allow and "90010112345" not in allow
+
+
+def test_maska_przepuszcza_adres_z_zaufanego_pola():
+    from guard_proxy.app import _trusted_values
+    from guard_proxy.guard.mask import mask
+    allow = _trusted_values('{"location": "ul. Gwiazdkowa 89, Zimowo", "description": "ul. Mroźna 5"}', ["description"])
+    out, _ = mask("Miejsce: ul. Gwiazdkowa 89, Zimowo. Opis: ul. Mroźna 5", allow)
+    assert "Gwiazdkowa 89" in out and "Mroźna 5" not in out

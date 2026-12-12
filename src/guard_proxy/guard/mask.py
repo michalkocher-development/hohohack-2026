@@ -54,6 +54,7 @@ def mask(text: str, allow: set[str] | None = None, patterns: list[str] | None = 
     allowed: set[str] = set()
     for a in allow or ():
         allowed |= _forms(a)
+    longer = [a for a in allowed if len(a) >= 8]  # dłuższe wartości: dopuszczamy dopasowanie będące ich fragmentem
     count = 0
     for name, rx, ok, tag in _PATTERNS:
         if patterns is not None and name not in patterns:
@@ -64,7 +65,8 @@ def mask(text: str, allow: set[str] | None = None, patterns: list[str] | None = 
             v = m.group()
             if ok and not ok(v):
                 return v
-            if _forms(v) & allowed:
+            f = _forms(v)
+            if f & allowed or any(x in a for x in f for a in longer):
                 return v
             count += 1
             return tag
