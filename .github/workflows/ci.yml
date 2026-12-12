@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t hohohack .
+      - name: Smoke test
+        run: |
+          docker run -d --name hohohack-ci -e PORT=9090 -p 127.0.0.1:9090:9090 hohohack
+          trap 'docker logs hohohack-ci; docker rm -f hohohack-ci' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused --retry-delay 1 http://127.0.0.1:9090/health
