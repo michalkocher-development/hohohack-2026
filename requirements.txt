@@ -11,3 +11,4 @@ fastapi
 uvicorn
 httpx
 pyyaml
+google-genai>=3.9
