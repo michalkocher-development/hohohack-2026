@@ -1,8 +1,12 @@
 FROM python:3.12-slim
 WORKDIR /app
-COPY deploy/placeholder.py .
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY src/ src/
+COPY frontend/ frontend/
+COPY docs/baza_policji_zimowo.xlsx docs/
+RUN mkdir -p data && chown 10001 data
 USER 10001
-ENV PYTHONUNBUFFERED=1
-ENV PORT=8080
+ENV PYTHONUNBUFFERED=1 PYTHONPATH=/app/src HOST=0.0.0.0 PORT=8080
 EXPOSE 8080
-CMD ["python", "placeholder.py"]
+CMD ["python", "-m", "policja.api"]
