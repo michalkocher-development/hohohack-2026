@@ -27,8 +27,19 @@ function mask(v) {
   return s.split(" ").map((w) => (w.length > 2 ? w[0] + "•".repeat(w.length - 1) : w)).join(" ");
 }
 
+// Statusy i priorytety jako oznaczenia (kolor + tekst, nigdy sam kolor)
+const TONE = [
+  [/^(nowe|nowy|wniosek|szkic|do opisu|projekt)$/, "info"],
+  [/w drodze|na interwencji|w toku|realizowany|nk do|monitoring|spotkanie/, "warn"],
+  [/^(aktywny|tajne|poufne)$/, "alert"],
+  [/wolny|zamknięte|przyjęty|opublikowany|zatwierdzon|potwierdzone|opisany|odnaleziony|zabezpieczony|tak/, "ok"],
+];
+const tone = (v) => TONE.find(([re]) => re.test(String(v).toLowerCase()))?.[1] ?? "muted";
+
 function cell(col, row, idx, tabela) {
   const v = row[col.key];
+  if (col.key === "priority") return `<span class="prio prio-${esc(v)}" title="Priorytet ${esc(v)}">P${esc(v)}</span>`;
+  if (/^(status|stage|classification)$/.test(col.key)) return `<span class="pill pill-${tone(v)}">${esc(v)}</span>`;
   if (!col.wrazliwe) return esc(v);
   const id = `${tabela}:${idx}:${col.key}`;
   if (state.odkryte.has(id)) return `<span class="revealed" data-testid="revealed-value">${esc(v)}</span>`;
@@ -41,7 +52,10 @@ function cell(col, row, idx, tabela) {
 // ---------- pasek górny ----------
 function renderTop() {
   const r = ROLES[state.rola];
-  $("#officer").innerHTML = `<span class="officer-name">${esc(r.osoba)}</span><span class="officer-unit">${esc(r.komorka)}</span>`;
+  $("#officer").innerHTML = `<span class="officer-name">${esc(r.osoba)}</span><span class="officer-unit">nr leg. ${esc(r.legitymacja)} · ${esc(r.komorka)}</span>`;
+  const wolne = DATA.patrols.filter((p) => p.status === "wolny").length;
+  $("#duty-patrols").innerHTML = `<span class="duty-k">Patrole</span> ${DATA.patrols.length} w służbie · ${wolne} wolne`;
+  $("#duty-unit").textContent = "Dyżurny: asp. sztab. J. Kowalski · tel. wewn. 112";
   const sel = $("#role-switcher");
   if (!sel.options.length) Object.entries(ROLES).forEach(([k, v]) => sel.add(new Option(v.nazwa, k)));
   sel.value = state.rola;
@@ -50,13 +64,16 @@ function renderTop() {
 // ---------- menu ----------
 function renderNav() {
   const oczekuje = visibleActions().filter((a) => a.status === "oczekuje").length;
-  $("#nav-list").innerHTML = modulesFor(state.rola)
+  const mods = modulesFor(state.rola);
+  const wspolne = ["przepisy", "notatki"];
+  const grupy = [["", ["pulpit"]], ["Służba", mods.filter((k) => k !== "pulpit" && !wspolne.includes(k))], ["Wspólne", wspolne.filter((k) => mods.includes(k))]];
+  $("#nav-list").innerHTML = grupy.filter(([, ks]) => ks.length).map(([g, ks]) => (g ? `<li class="nav-group" aria-hidden="true">${g}</li>` : "") + ks
     .map((k) => {
       const m = MODULES[k];
       const badge = k === "pulpit" && oczekuje ? `<span class="badge" data-testid="nav-badge" aria-label="${oczekuje} do zatwierdzenia">${oczekuje}</span>` : "";
       return `<li><a href="#${k}" data-nav="${k}" data-testid="nav-${k}" ${state.widok === k ? 'aria-current="page"' : ""}>${icon(m.ikona)}<span>${m.nazwa}</span>${badge}</a></li>`;
     })
-    .join("");
+    .join("")).join("");
 }
 
 // ---------- środek ----------
@@ -70,7 +87,7 @@ function table(modKey, { limit } = {}) {
     <thead><tr>${cols.map((c) => `<th scope="col">${esc(c.label)}</th>`).join("")}</tr></thead>
     <tbody>${shown
       .map((row, i) => `<tr data-testid="row">${cols
-        .map((c, j) => `<td${c.wrazliwe ? ' class="sens"' : ""}>${j === 0 ? `<button class="row-open" data-open="${modKey}:${i}" data-testid="row-open">${esc(row[c.key])}</button>` : cell(c, row, i, m.tabela)}</td>`)
+        .map((c, j) => `<td${c.wrazliwe ? ' class="sens"' : ""}>${j === 0 ? `<button class="row-open${/\d/.test(row[c.key]) ? " mono-id" : ""}" data-open="${modKey}:${i}" data-testid="row-open">${esc(row[c.key])}</button>` : cell(c, row, i, m.tabela)}</td>`)
         .join("")}</tr>`)
       .join("")}</tbody></table></div>`;
 }
@@ -259,6 +276,10 @@ $("#chat-input").addEventListener("keydown", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state.szczegoly !== null) { state.szczegoly = null; render(); }
 });
+
+const tick = () => ($("#clock").textContent = new Date().toLocaleTimeString("pl-PL"));
+tick();
+setInterval(tick, 1000);
 
 window.__portal = state; // podgląd stanu w testach e2e
 render();

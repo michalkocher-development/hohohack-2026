@@ -30,19 +30,19 @@ export const TOOLS = {
 };
 
 export const ROLES = {
-  dyzurny: { nazwa: "Dyżurny", osoba: "asp. sztab. Jan Kowalski", komorka: "Dyżurni" },
-  patrol: { nazwa: "Patrol", osoba: "sierż. Marta Lis", komorka: "Ogniwo patrolowo-interwencyjne" },
-  dzielnicowy: { nazwa: "Dzielnicowy", osoba: "mł. asp. Paweł Zając", komorka: "Dzielnicowi, rejon 4" },
-  ruch_drogowy: { nazwa: "Ruch drogowy", osoba: "st. sierż. Ewa Nowicka", komorka: "Wydział Ruchu Drogowego" },
-  kryminalny: { nazwa: "Kryminalny", osoba: "podkom. Tomasz Wróbel", komorka: "Wydział Kryminalny" },
-  dochodzeniowiec: { nazwa: "Dochodzeniowiec", osoba: "asp. Katarzyna Mazur", komorka: "Wydział Dochodzeniowo-Śledczy" },
-  technik_krym: { nazwa: "Technik kryminalistyki", osoba: "st. asp. Adam Kruk", komorka: "Technika kryminalistyczna" },
-  oficer_prasowy: { nazwa: "Oficer prasowy", osoba: "kom. Joanna Sowa", komorka: "Zespół Prasowy" },
-  komendant: { nazwa: "Komendant", osoba: "insp. Robert Zimny", komorka: "Kierownictwo" },
-  kadry: { nazwa: "Kadry", osoba: "Agnieszka Wilk", komorka: "Zespół Kadr" },
-  finanse: { nazwa: "Finanse", osoba: "Michał Bór", komorka: "Zespół Finansów" },
-  informatyk: { nazwa: "Informatyk", osoba: "Łukasz Szron", komorka: "Zespół Łączności i Informatyki" },
-  niejawne: { nazwa: "Ochrona informacji niejawnych", osoba: "nadkom. Iwona Mróz", komorka: "Pion Ochrony Informacji Niejawnych" },
+  dyzurny: { nazwa: "Dyżurny", osoba: "asp. sztab. Jan Kowalski", legitymacja: "11-0342", komorka: "Dyżurni" },
+  patrol: { nazwa: "Patrol", osoba: "sierż. Marta Lis", legitymacja: "11-0517", komorka: "Ogniwo patrolowo-interwencyjne" },
+  dzielnicowy: { nazwa: "Dzielnicowy", osoba: "mł. asp. Paweł Zając", legitymacja: "11-0288", komorka: "Dzielnicowi, rejon 4" },
+  ruch_drogowy: { nazwa: "Ruch drogowy", osoba: "st. sierż. Ewa Nowicka", legitymacja: "11-0603", komorka: "Wydział Ruchu Drogowego" },
+  kryminalny: { nazwa: "Kryminalny", osoba: "podkom. Tomasz Wróbel", legitymacja: "11-0119", komorka: "Wydział Kryminalny" },
+  dochodzeniowiec: { nazwa: "Dochodzeniowiec", osoba: "asp. Katarzyna Mazur", legitymacja: "11-0455", komorka: "Wydział Dochodzeniowo-Śledczy" },
+  technik_krym: { nazwa: "Technik kryminalistyki", osoba: "st. asp. Adam Kruk", legitymacja: "11-0391", komorka: "Technika kryminalistyczna" },
+  oficer_prasowy: { nazwa: "Oficer prasowy", osoba: "kom. Joanna Sowa", legitymacja: "11-0074", komorka: "Zespół Prasowy" },
+  komendant: { nazwa: "Komendant", osoba: "insp. Robert Zimny", legitymacja: "11-0001", komorka: "Kierownictwo" },
+  kadry: { nazwa: "Kadry", osoba: "Agnieszka Wilk", legitymacja: "11-0812", komorka: "Zespół Kadr" },
+  finanse: { nazwa: "Finanse", osoba: "Michał Bór", legitymacja: "11-0820", komorka: "Zespół Finansów" },
+  informatyk: { nazwa: "Informatyk", osoba: "Łukasz Szron", legitymacja: "11-0833", komorka: "Zespół Łączności i Informatyki" },
+  niejawne: { nazwa: "Ochrona informacji niejawnych", osoba: "nadkom. Iwona Mróz", legitymacja: "11-0201", komorka: "Pion Ochrony Informacji Niejawnych" },
 };
 
 export const roleTools = (rola) =>
