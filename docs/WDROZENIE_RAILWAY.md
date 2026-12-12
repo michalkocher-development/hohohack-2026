@@ -13,12 +13,12 @@ Ruch: przeglądarka → `aplikacja` → `guard-proxy` (sieć prywatna) → Claud
 
 - Wygeneruj jeden sekret, wspólny dla obu usług:
   `python -c "import secrets; print(secrets.token_hex(32))"`
-- Sprawdź nazwę istniejącej usługi aplikacji w Railway (niżej: `aplikacja`). Adres prywatny to `<nazwa>.railway.internal`.
+- Adresy prywatne usług odczytasz w Railway: kafelek usługi → **Settings** → **Networking** → **Private Networking** (np. `xyz.railway.internal`). Niżej `aplikacja.railway.internal` i `guard-proxy.railway.internal` to przykłady: wpisz adresy, które pokazuje Railway.
 
 ## 1. Nowa usługa `guard-proxy`
 
 1. W istniejącym projekcie Railway: **New** → **GitHub Repo** → wybierz **istniejące** repo `hohohack-2026`, branch `main`. Nie zakładasz nowego repo; Railway tylko buduje drugą usługę z tego samego kodu.
-2. Nazwij usługę `guard-proxy` (Settings → nazwa). Od niej zależy adres `guard-proxy.railway.internal`.
+2. Jeden projekt, dwa kafelki (usługi). Nazwa usługi jest bez znaczenia; spisz jej adres z **Settings → Networking → Private Networking**.
 3. **Variables**:
 
    | zmienna | wartość |
