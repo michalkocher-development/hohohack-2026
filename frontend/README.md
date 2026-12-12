@@ -23,3 +23,10 @@ Panele (tabele, kafle) nadal pokazują dane z mocka `js/data.js`.
 Selektory e2e (`data-testid`): `role-switcher`, `nav-<moduł>`, `tiles`, `tile`, `table-<moduł>`, `row`, `row-open`, `detail`, `back-btn`,
 `masked-value`, `reveal-btn`, `revealed-value`, `pending-actions`, `pending-action` (`data-status`), `approve-btn`, `reject-btn`, `undo-btn`,
 `chat-input`, `chat-send`, `chat-msg-user`, `chat-msg-agent` (`data-status`), `chat-tool`, `quick-action`, `toasts`.
+
+## Testy e2e
+
+Folder `e2e/` (framework e2e, silnik web). Serwer na porcie 5173 startuje sam. Bez modelu i klucza.
+
+    cd e2e && npm install && npx e2e run
+    npx e2e run --repeat-each 5   # sprawdzenie stabilności
