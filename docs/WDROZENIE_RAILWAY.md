@@ -1,6 +1,6 @@
 # Wdrożenie na Railway: aplikacja + guard proxy
 
-Dwie usługi w jednym projekcie Railway, z tego samego repo (branch `main`):
+Jedno repo na GitHubie (to samo, które oddajemy jury). Na Railway jeden projekt i w nim dwie usługi zbudowane z tego samego repo (branch `main`), różnią się tylko plikiem Dockerfile:
 
 | usługa | Dockerfile | publiczna domena | rola |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Ruch: przeglądarka → `aplikacja` → `guard-proxy` (sieć prywatna) → Claud
 
 ## 1. Nowa usługa `guard-proxy`
 
-1. Projekt → **New** → **GitHub Repo** → to repo, branch `main`.
+1. W istniejącym projekcie Railway: **New** → **GitHub Repo** → wybierz **istniejące** repo `hohohack-2026`, branch `main`. Nie zakładasz nowego repo; Railway tylko buduje drugą usługę z tego samego kodu.
 2. Nazwij usługę `guard-proxy` (Settings → nazwa). Od niej zależy adres `guard-proxy.railway.internal`.
 3. **Variables**:
 
