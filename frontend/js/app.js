@@ -1,5 +1,6 @@
 import { ROLES, TOOLS, MODULES, DATA, PENDING, QUICK, DASHBOARD, modulesFor, canUse } from "./data.js";
-import { ask } from "./agent.js";
+import { ask, decideAction } from "./agent.js";
+import { AGENT_URL } from "./config.js";
 import { icon } from "./icons.js";
 
 const $ = (s) => document.querySelector(s);
@@ -11,7 +12,7 @@ const state = {
   rola: ROLES[params.get("rola")] ? params.get("rola") : localStorage.getItem("rola") || "dyzurny",
   widok: "pulpit",
   szczegoly: null,
-  akcje: PENDING.map((a) => ({ ...a, status: "oczekuje" })),
+  akcje: AGENT_URL ? [] : PENDING.map((a) => ({ ...a, status: "oczekuje" })), // z API akcje przychodzą z czatu
   odkryte: new Set(),
   dziennik: [], // odkrycia danych i decyzje (później do panelu logów)
   czat: {},
@@ -108,8 +109,10 @@ function renderPulpit() {
   ${renderActions()}`;
 }
 
+// Akcję widzi rola z tym narzędziem oraz rola zatwierdzająca (komendant dla publikacji).
+const ZATWIERDZA = { opublikuj_komunikat: "komendant" };
 function visibleActions() {
-  return state.akcje.filter((a) => canUse(state.rola, a.tool));
+  return state.akcje.filter((a) => canUse(state.rola, a.tool) || (AGENT_URL && ZATWIERDZA[a.tool] === state.rola));
 }
 
 function renderActions() {
@@ -125,7 +128,7 @@ function renderActions() {
         ? `<button class="btn btn-primary" data-approve="${a.id}" data-testid="approve-btn">${icon("check")}${esc(a.czasownik)}</button>
            <button class="btn" data-reject="${a.id}" data-testid="reject-btn">Odrzuć</button>`
         : `<span class="status status-${a.status === "zatwierdzona" ? "ok" : "no"}">${icon(a.status === "zatwierdzona" ? "check" : "x")}${a.status === "zatwierdzona" ? "Wykonano" : "Odrzucono"} ${esc(a.decyzja)}</span>
-           <button class="btn btn-ghost" data-undo="${a.id}" data-testid="undo-btn">Cofnij</button>`}
+           ${AGENT_URL ? "" : `<button class="btn btn-ghost" data-undo="${a.id}" data-testid="undo-btn">Cofnij</button>`}`}
       </div></li>`;
   return `<section class="panel" id="akcje" aria-labelledby="h-akcje" data-testid="pending-actions">
     <div class="panel-head"><h2 id="h-akcje">Akcje do zatwierdzenia</h2><span class="sub">Asystent niczego nie zmienia bez Twojej decyzji.</span></div>
@@ -199,7 +202,8 @@ async function send(text) {
   try {
     const r = await ask(rola, text, log.slice(-10));
     if (r.action) {
-      const dup = state.akcje.find((a) => a.tool === r.action.tool && a.status === "oczekuje");
+      // mock: ta sama akcja po narzędziu; prawdziwe API: po id
+      const dup = state.akcje.find((a) => (AGENT_URL ? a.id === r.action.id : a.tool === r.action.tool) && a.status === "oczekuje");
       if (dup) r.action = dup; // ta sama akcja już czeka: nie dubluj
       else state.akcje.unshift({ ...r.action, status: "oczekuje" });
     }
@@ -221,8 +225,23 @@ function toast(text) {
   setTimeout(() => el.remove(), 3200);
 }
 
-function decide(id, status) {
+async function decide(id, status) {
   const a = state.akcje.find((x) => x.id === +id);
+  if (AGENT_URL) {
+    const rola = state.rola;
+    let r;
+    try {
+      r = await decideAction(a.id, rola, status === "zatwierdzona");
+    } catch (e) {
+      return toast(`Nie udało się przekazać decyzji (${e.message})`);
+    }
+    (state.czat[rola] ??= []).push({ kto: "asystent", ...r });
+    if (r.status === "blad" || r.status === "odmowa") {
+      toast(r.text);
+      return render();
+    }
+    if (r.action && !state.akcje.some((x) => x.id === r.action.id)) state.akcje.unshift({ ...r.action, status: "oczekuje" });
+  }
   a.status = status;
   a.decyzja = now();
   state.dziennik.push({ czas: a.decyzja, rola: state.rola, typ: status, tool: a.tool, opis: a.opis });

@@ -1,0 +1,12 @@
+openpyxl
+pydantic>=2
+pytest
+langgraph
+langchain-anthropic
+anthropic
+python-dotenv
+truststore
+brotli>=1.2
+fastapi
+uvicorn
+httpx

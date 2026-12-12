@@ -4,3 +4,4 @@ __pycache__/
 .venv/
 logs/
 cache/
+data/*.sqlite

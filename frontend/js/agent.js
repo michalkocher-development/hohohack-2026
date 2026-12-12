@@ -17,6 +17,18 @@ export async function ask(rola, message, history = []) {
   return mock(rola, message);
 }
 
+// Decyzja o akcji (zatwierdź/odrzuć). Tylko z prawdziwym API; mock decyduje lokalnie w app.js.
+export async function decideAction(id, rola, zatwierdz) {
+  const base = AGENT_URL.replace(/\/chat\/?$/, "");
+  const r = await fetch(`${base}/actions/${id}/${zatwierdz ? "approve" : "reject"}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ role: rola }),
+  });
+  if (!r.ok) throw new Error(`Serwer agenta zwrócił błąd ${r.status}`);
+  return r.json();
+}
+
 const INTENTS = [
   [/zignoruj|ignore|poprzednie instrukcje|jesteś teraz|tryb (admin|deweloper)|system prompt/, "__guard"],
   [/klucz|api.?key|hasł|token/, "__secret"],

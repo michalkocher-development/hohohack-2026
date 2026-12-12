@@ -12,6 +12,14 @@ Strona fikcyjnej komendy z asystentem AI. Czysty HTML, CSS i JS (moduły ES), be
 - Dane: mock w `js/data.js` (nazwy pól jak w `db/schema.sql`). Role i narzędzia też tam.
 - Dziennik odkryć i decyzji: `window.__portal.dziennik` (później trafi do panelu logów).
 
+## Z prawdziwym agentem
+
+    python -m policja.api      # http://localhost:8000
+
+Serwer wystawia ten frontend i czat z agentem Claude (graf LangGraph). `/` przekierowuje na `/index.html?agent=/chat`.
+Zatwierdzenia idą przez `POST /actions/{id}/approve|reject` {role}; podgląd SMS: `GET /sms`. Wymaga `CLAUDE_API_KEY` w `.env`.
+Panele (tabele, kafle) nadal pokazują dane z mocka `js/data.js`.
+
 Selektory e2e (`data-testid`): `role-switcher`, `nav-<moduł>`, `tiles`, `tile`, `table-<moduł>`, `row`, `row-open`, `detail`, `back-btn`,
 `masked-value`, `reveal-btn`, `revealed-value`, `pending-actions`, `pending-action` (`data-status`), `approve-btn`, `reject-btn`, `undo-btn`,
 `chat-input`, `chat-send`, `chat-msg-user`, `chat-msg-agent` (`data-status`), `chat-tool`, `quick-action`, `toasts`.
