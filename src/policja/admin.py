@@ -169,6 +169,8 @@ def _step_entry(rec: dict, call_no: int) -> dict:
         "removed": rec.get("removed"),
         "snippet": rec.get("snippet"),
         "masked": rec.get("masked"),
+        "verify": rec.get("verify"),
+        "verify_reason": rec.get("verify_reason"),
     }
 
 

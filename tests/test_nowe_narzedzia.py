@@ -159,3 +159,34 @@ def test_yaml_reports():
 def test_yaml_nie_psuje_istniejacych():
     assert q("SELECT COUNT(*) FROM legal_acts WHERE act_id<=14")[0][0] == 14
     assert q("SELECT COUNT(*) FROM reports WHERE report_id<=101")[0][0] == 101
+
+
+# --- pokaz_zgloszenie: lista bez report_id ---
+def test_pokaz_zgloszenie_lista_wlasna_jednostka_bez_danych_zglaszajacego():
+    c = ctx_roli("dyzurny", 1)
+    r = run_tool(c, "pokaz_zgloszenie", {})
+    assert r["status"] == "ok"
+    lista = r["data"]["reports"]
+    assert 0 < len(lista) <= 10
+    ids = {x["report_id"] for x in lista}
+    assert all(q("SELECT unit_id FROM reports WHERE report_id=?", i)[0][0] == 1 for i in ids)
+    assert set(lista[0]) == {"report_id", "category", "location", "status", "priority", "received_at"}
+    assert not klucze(r["data"]) & (TESTOWE | {"caller_phone", "description", "caller_citizen_id"})
+
+
+def test_pokaz_zgloszenie_lista_filtr_status_i_limit():
+    c = ctx_roli("komendant", 1)
+    st = q("SELECT status FROM reports WHERE unit_id=1 LIMIT 1")[0][0]
+    r = run_tool(c, "pokaz_zgloszenie", {"status": st, "limit": 3})
+    assert r["status"] == "ok" and 0 < len(r["data"]["reports"]) <= 3
+    assert all(x["status"] == st for x in r["data"]["reports"])
+    assert run_tool(c, "pokaz_zgloszenie", {"limit": 99})["status"] == "error"
+
+
+def test_pokaz_zgloszenie_lista_rola_bez_narzedzia_denied():
+    assert run_tool(ctx_roli("patrol"), "pokaz_zgloszenie", {})["status"] == "denied"
+
+
+def test_pokaz_zgloszenie_z_numerem_jak_dawniej_cudza_jednostka():
+    r = run_tool(ctx_roli("dyzurny", 1), "pokaz_zgloszenie", {"report_id": zgloszenie_jednostki(2)})
+    assert r["status"] == "denied"

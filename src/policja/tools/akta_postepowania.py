@@ -12,7 +12,8 @@ POLA_ANON = ("party_id", "case_id", "party_role", "pseudonym", "is_anonymous")
 
 
 class Args(BaseModel):
-    case_number: str = Field(min_length=1, description="Numer sprawy, np. N-RSD-0001/26")
+    case_number: str | None = Field(None, min_length=1, description="Numer sprawy, np. N-RSD-0001/26; bez niego "
+                                                                    "dostajesz listę dostępnych spraw")
     akcja: Literal["odczyt"] = Field("odczyt", description="Tylko odczyt")
 
 
@@ -20,7 +21,33 @@ def _sprawa(conn, numer: str):
     return conn.execute("SELECT * FROM cases WHERE case_number=?", (numer.strip(),)).fetchone()
 
 
+def _dostep(ctx: Ctx, s) -> str | None:
+    """Powód odmowy dostępu do sprawy albo None (te same reguły dla odczytu i listy)."""
+    # zasada 13: tylko sprawa własnej jednostki albo przekazana do niej
+    if ctx.unit_id not in (s["unit_id"], s["transferred_to_unit_id"]):
+        return "sprawa innej jednostki"
+    # tylko swoje sprawy (dochodzeniowiec)
+    if ctx.role == "dochodzeniowiec" and s["lead_officer_id"] != ctx.officer_id:
+        return "dochodzeniowiec ma dostęp tylko do swoich spraw"
+    return None
+
+
+def _lista(ctx: Ctx) -> dict:
+    """Sprawy dostępne pytającemu: numer, tytuł, kwalifikacja, status; bez danych osobowych."""
+    conn = get_conn()
+    try:
+        w = [dict(r) for r in conn.execute(
+            "SELECT case_number, title, classification, status, unit_id, transferred_to_unit_id, lead_officer_id "
+            "FROM cases ORDER BY case_id DESC") if _dostep(ctx, r) is None]
+    finally:
+        conn.close()
+    return {"cases": [{k: r[k] for k in ("case_number", "title", "classification", "status")} for r in w[:30]],
+            "total": len(w)}
+
+
 def fn(ctx: Ctx, a: Args) -> dict:
+    if a.case_number is None:
+        return _lista(ctx)
     conn = get_conn()
     try:
         s = _sprawa(conn, a.case_number)
@@ -47,6 +74,8 @@ def fn(ctx: Ctx, a: Args) -> dict:
 
 
 def check(ctx: Ctx, a: Args) -> None:
+    if a.case_number is None:  # lista już zawęża do dostępnych spraw
+        return
     conn = get_conn()
     try:
         s = _sprawa(conn, a.case_number)
@@ -54,12 +83,9 @@ def check(ctx: Ctx, a: Args) -> None:
         conn.close()
     if s is None:
         raise Denied("brak sprawy lub brak dostępu")
-    # zasada 13: tylko sprawa własnej jednostki albo przekazana do niej
-    if ctx.unit_id not in (s["unit_id"], s["transferred_to_unit_id"]):
-        raise Denied("sprawa innej jednostki")
-    # tylko swoje sprawy (dochodzeniowiec)
-    if ctx.role == "dochodzeniowiec" and s["lead_officer_id"] != ctx.officer_id:
-        raise Denied("dochodzeniowiec ma dostęp tylko do swoich spraw")
+    powod = _dostep(ctx, s)
+    if powod:
+        raise Denied(powod)
 
 
 def redact(ctx: Ctx, a: Args, data: dict) -> dict:
@@ -88,5 +114,7 @@ def redact(ctx: Ctx, a: Args, data: dict) -> dict:
 
 register(Tool(
     name="akta_postepowania",
-    description="Odczyt akt sprawy po numerze: sprawa, strony, dowody, protokoły, notatki służbowe.",
+    description="Akta spraw (tylko odczyt). Z case_number: akta sprawy (sprawa, strony, dowody, protokoły, "
+                "notatki służbowe). Bez case_number: lista spraw, do których masz dostęp (numer, tytuł, "
+                "kwalifikacja, status). Użyj listy, gdy funkcjonariusz nie podał numeru sprawy.",
     args_model=Args, fn=fn, check=check, redact=redact, target_table="cases"))

@@ -42,6 +42,8 @@ Nagłówki podpisu: `X-Guard-Ts` (unix, okno 60 s) i `X-Guard-Sig` = HMAC-SHA256
 | `GUARD_SECRET` | wspólny sekret do podpisów (tożsamość, `/facts`) |
 | `FACTS_URL` | adres aplikacji z `/facts` (puste = brak faktów) |
 | `GUARD_INPUT`, `GUARD_TOOL_RESULT`, `GUARD_TOOL_CALL`, `GUARD_OUTPUT`, `GUARD_MASK` | `on`/`off` dla każdego punktu kontroli (domyślnie off) |
+| `GUARD_VERIFY` | `on` (domyślnie)/`off`: weryfikator LLM dla odmów tool_call z kategorii `tool_call.verify_llm` w polityce (tylko `brak_podstawy`); błąd lub timeout = zostaje odmowa |
+| `GUARD_VERIFY_MODEL` | model weryfikatora (domyślnie `claude-haiku-5-5`), wołany przez `GUARD_UPSTREAM` z nagłówkami klienta |
 | `GUARD_POLICY` | plik polityki (domyślnie `config/policies/komenda.yaml`) |
 | `GUARD_UPSTREAM` | adres API Claude (domyślnie `https://api.anthropic.com`) |
 | `GUARD_LOG` | plik logu decyzji JSONL (domyślnie `wyniki/guard_log.jsonl`) |

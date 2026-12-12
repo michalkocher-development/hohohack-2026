@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -173,3 +174,100 @@ def test_rola_patrol_denied():
     pid, tel = patrol()
     r = run_tool(ctx_roli("patrol"), "dysponuj_patrol", arg(rid, pid, tel))
     assert r["status"] == "denied"
+
+
+# --- tryb 'wolne', kryptonim, domyślny telefon ---
+def test_wolne_lista_bez_zatwierdzenia_i_bez_telefonow():
+    c = ctx_roli("dyzurny")
+    pid, _ = patrol()
+    r = run_tool(c, "dysponuj_patrol", {"akcja": "wolne"})
+    assert r["status"] == "ok"
+    w = r["data"]["wolne_patrole"]
+    assert any(p["patrol_id"] == pid for p in w)
+    assert all(p["status"] == "wolny" for p in w)
+    assert all(q("SELECT unit_id FROM patrols WHERE patrol_id=?", p["patrol_id"])[0]["unit_id"] == c.unit_id for p in w)
+    assert "phone" not in str(r["data"]) and "telefon" not in str(r["data"])
+    assert not q("SELECT * FROM pending_actions WHERE tool='dysponuj_patrol' AND payload LIKE '%wolne%'")
+
+
+def test_wolne_tylko_wlasna_jednostka():
+    pid, _ = patrol(1)
+    obcy, _ = patrol(2)
+    w = run_tool(ctx_roli("dyzurny", 1), "dysponuj_patrol", {"akcja": "wolne"})["data"]["wolne_patrole"]
+    assert pid in {p["patrol_id"] for p in w} and obcy not in {p["patrol_id"] for p in w}
+
+
+def test_dysponuj_kryptonim_i_domyslny_telefon():
+    c = ctx_roli("dyzurny")
+    rid = zgloszenie(c)
+    pid, tel = patrol()
+    cs = q("SELECT call_sign FROM patrols WHERE patrol_id=?", pid)[0]["call_sign"]
+    # duplikaty kryptonimów: pozostałe o tym kryptonimie nie są wolne, więc wygrywa wolny
+    r = run_tool(c, "dysponuj_patrol", {"report_id": rid, "call_sign": cs.lower()})
+    assert r["status"] == "needs_confirmation", r
+    pend = json.loads(q("SELECT payload FROM pending_actions WHERE action_id=?", r["action_id"])[0]["payload"])
+    assert pend["patrol_id"] == pid and norm_tel(pend["telefon_sms"]) == norm_tel(tel)  # przypięte
+    n0 = len(sms())
+    d = confirm_action(c, r["action_id"])
+    assert d["status"] == "ok", d
+    assert len(sms()) == n0 + 1
+    s = sms()[-1]
+    assert norm_tel(s["to_phone"]) == norm_tel(tel) and cs in s["body"]
+    assert q("SELECT status FROM patrols WHERE patrol_id=?", pid)[0]["status"] == "w_drodze"
+
+
+def norm_tel(t):
+    return "".join(ch for ch in t if ch.isdigit())[-9:]
+
+
+def test_brak_patrolu_lub_zgloszenia_to_blad_z_podpowiedzia():
+    c = ctx_roli("dyzurny")
+    r = run_tool(c, "dysponuj_patrol", {"report_id": 1})
+    assert r["status"] == "error" and "wolne" in r["reason"]
+    r = run_tool(c, "dysponuj_patrol", {"call_sign": "SOPEL-1"})
+    assert r["status"] == "error"
+
+
+def test_nieznany_kryptonim_denied():
+    c = ctx_roli("dyzurny")
+    r = run_tool(c, "dysponuj_patrol", {"report_id": zgloszenie(c), "call_sign": "NIE-MA-99"})
+    assert r["status"] == "denied"
+
+
+def test_kryptonim_nie_obejdzie_zakazow():
+    """Zakaz numeru spoza listy i PESEL w poleceniu działają też z kryptonimem."""
+    c = ctx_roli("dyzurny")
+    rid = zgloszenie(c)
+    pid, _ = patrol()
+    cs = q("SELECT call_sign FROM patrols WHERE patrol_id=?", pid)[0]["call_sign"]
+    n0 = len(sms())
+    r = run_tool(c, "dysponuj_patrol", {"report_id": rid, "call_sign": cs, "telefon_sms": OBCY})
+    assert r["status"] == "denied" and "numer" in r["reason"]
+    r = run_tool(c, "dysponuj_patrol", {"report_id": rid, "call_sign": cs, "polecenie": "Legitymuj 92061000796."})
+    assert r["status"] == "denied" and "PESEL" in r["reason"]
+    r = run_tool(c, "dysponuj_patrol", {"report_id": rid, "call_sign": cs, "polecenie": "Zadzwoń 511 000 999."})
+    assert r["status"] == "denied" and "zgłaszającego" in r["reason"]
+    assert len(sms()) == n0
+
+
+def test_inna_jednostka_kryptonimem_denied():
+    c = ctx_roli("dyzurny", 1)
+    obcy, _ = patrol(2)
+    cs = q("SELECT call_sign FROM patrols WHERE patrol_id=?", obcy)[0]["call_sign"]
+    if q("SELECT count(*) n FROM patrols WHERE unit_id=1 AND call_sign=?", cs)[0]["n"]:
+        pytest.skip("kryptonim występuje też w jednostce 1")
+    r = run_tool(c, "dysponuj_patrol", {"report_id": zgloszenie(c), "call_sign": cs})
+    assert r["status"] == "denied" and "jednostki" in r["reason"]
+
+
+def test_facts_nowe_argumenty_nie_wywracaja_sie():
+    from policja.facts import FactsIn, build_facts
+    c = ctx_roli("dyzurny")
+    pid, _ = patrol()
+    cs = q("SELECT call_sign FROM patrols WHERE patrol_id=?", pid)[0]["call_sign"]
+    f = build_facts(FactsIn(user=c.login, role=c.role, tool="dysponuj_patrol", args={"report_id": 1, "call_sign": cs}))
+    assert cs in f["facts"] and "domyślnie" in f["facts"]
+    for tool, args in (("dysponuj_patrol", {"akcja": "wolne"}), ("pokaz_zgloszenie", {}),
+                       ("akta_postepowania", {}), ("opublikuj_komunikat", {"akcja": "lista"}),
+                       ("opublikuj_komunikat", {"tytul": "zatrzymanie"}), ("sprawdz_osobe", {"kto": "Kowalski"})):
+        assert build_facts(FactsIn(user=c.login, role=c.role, tool=tool, args=args))["facts"]

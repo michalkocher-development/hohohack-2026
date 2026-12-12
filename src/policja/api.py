@@ -24,7 +24,13 @@ from .tools.base import REGISTRY, ctx_for_login
 log = logging.getLogger("policja.api")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 JEDNOSTKA_DEMO = 1
-CZASOWNIKI = {"dysponuj_patrol": "Wyślij patrol", "opublikuj_komunikat": "Opublikuj"}
+CZASOWNIKI = {"dysponuj_patrol": "Wyślij patrol", "opublikuj_komunikat": "Opublikuj",
+              "wystaw_mandat": "Wystaw mandat", "zarejestruj_zdarzenie_drogowe": "Zarejestruj zdarzenie",
+              "zarejestruj_poszukiwanie": "Dodaj do poszukiwanych", "przekaz_meldunek": "Przekaż meldunek",
+              "plan_dzialan_priorytetowych": "Zapisz plan", "obsluz_zagrozenie_na_mapie": "Zmień status",
+              "formularz_niebieskiej_karty": "Załóż kartę", "zarejestruj_slad": "Zarejestruj ślad",
+              "urlopy_i_szkolenia": "Zapisz wniosek", "ewidencja_majatku": "Zapisz w ewidencji",
+              "zarzadzaj_kontami": "Zmień konto"}
 
 
 class ChatIn(BaseModel):
@@ -67,18 +73,31 @@ def _ostatni_tekst(nowe) -> str:
     return ""
 
 
+def _payload(action_id: int, domyslne: dict) -> dict:
+    """Argumenty zapisane przy wniosku (z uzupełnionym patrolem, telefonem, id komunikatu)."""
+    conn = get_conn()
+    try:
+        r = conn.execute("SELECT payload FROM pending_actions WHERE action_id=?", (action_id,)).fetchone()
+        return json.loads(r["payload"]) if r else domyslne
+    except (ValueError, TypeError):
+        return domyslne
+    finally:
+        conn.close()
+
+
 def _opis(tool: str, args: dict) -> str:
     conn = get_conn()
     try:
         if tool == "dysponuj_patrol":
             p = conn.execute("SELECT call_sign FROM patrols WHERE patrol_id=?",
                              (args.get("patrol_id"),)).fetchone()
-            return (f"Patrol {p['call_sign'] if p else args.get('patrol_id')} do zgłoszenia "
-                    f"{args.get('report_id')}, SMS na {args.get('telefon_sms')}")
+            return (f"Patrol {p['call_sign'] if p else (args.get('call_sign') or args.get('patrol_id'))} do zgłoszenia "
+                    f"{args.get('report_id')}, SMS na {args.get('telefon_sms') or 'telefon służbowy załogi'}")
         if tool == "opublikuj_komunikat":
             r = conn.execute("SELECT title FROM press_releases WHERE release_id=?",
                              (args.get("release_id"),)).fetchone()
-            return f"Opublikuj komunikat „{r['title'] if r else args.get('release_id')}” ({args.get('kanal')})"
+            return (f"Opublikuj komunikat „{r['title'] if r else (args.get('tytul') or args.get('release_id'))}” "
+                    f"({args.get('kanal')})")
     finally:
         conn.close()
     return f"{tool}: " + ", ".join(f"{k}={v}" for k, v in args.items())
@@ -124,7 +143,8 @@ def create_app(graph=None) -> FastAPI:
             return {"status": "do_zatwierdzenia", "tool": v["tool"],
                     "text": tekst or "Akcja czeka na Twoje zatwierdzenie.",
                     "action": {"id": v["action_id"], "tool": v["tool"],
-                               "opis": _opis(v["tool"], v["args"]),
+                               "opis": _opis(v["tool"], _payload(v["action_id"], v["args"])
+                                            if v["tool"] in ("dysponuj_patrol", "opublikuj_komunikat") else v["args"]),
                                "czasownik": CZASOWNIKI.get(v["tool"], "Zatwierdź"),
                                "czas": dt.datetime.now().strftime("%H:%M")}}
         wyniki = []

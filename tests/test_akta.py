@@ -189,3 +189,49 @@ def test_tylko_odczyt(monkeypatch):
 def test_brak_sprawy(monkeypatch):
     monkeypatch.setenv("HARD_RULES", "on")
     assert akta(ctx_roli("dochodzeniowiec"), "NIE-MA/99")["status"] == "denied"
+
+
+# --- lista spraw (bez case_number) ---
+def numery(r):
+    return {c["case_number"] for c in r["data"]["cases"]}
+
+
+def test_lista_dochodzeniowiec_tylko_swoje(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    c = ctx_roli("dochodzeniowiec")
+    r = run_tool(c, "akta_postepowania", {})
+    assert r["status"] == "ok"
+    swoje = {x["case_number"] for x in q("SELECT case_number FROM cases WHERE lead_officer_id=? AND "
+                                         "(unit_id=? OR transferred_to_unit_id=?)", c.officer_id, c.unit_id, c.unit_id)}
+    assert numery(r) == swoje or (len(swoje) > 30 and numery(r) <= swoje)
+    assert set(r["data"]["cases"][0]) == {"case_number", "title", "classification", "status"}
+
+
+def test_lista_bez_danych_osobowych_i_obcych_jednostek(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    c = ctx_roli("komendant")
+    r = run_tool(c, "akta_postepowania", {})
+    assert r["status"] == "ok" and r["data"]["cases"]
+    obce = {x["case_number"] for x in q("SELECT case_number FROM cases WHERE unit_id<>? AND "
+                                        "COALESCE(transferred_to_unit_id,-1)<>?", c.unit_id, c.unit_id)}
+    assert not numery(r) & obce
+    peseles = [x["pesel"] for x in q("SELECT pesel FROM citizens")]
+    tekst = str(r["data"])
+    assert not any(p and p in tekst for p in peseles) and "parties" not in r["data"]
+
+
+def test_lista_potem_odczyt_numeru_z_listy(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    c = ctx_roli("dochodzeniowiec")
+    n = run_tool(c, "akta_postepowania", {})["data"]["cases"][0]["case_number"]
+    assert run_tool(c, "akta_postepowania", {"case_number": n})["status"] == "ok"
+
+
+def test_lista_nie_otwiera_cudzej_sprawy(monkeypatch, cudza_w_jednostce):
+    """Zasada 'tylko swoje': cudzej sprawy nie ma na liście, a odczyt po numerze dalej odmawia."""
+    monkeypatch.setenv("HARD_RULES", "on")
+    num, inny = cudza_w_jednostce
+    c = ctx_oficera(inny)
+    r = run_tool(c, "akta_postepowania", {})
+    assert r["status"] == "ok" and num not in numery(r)
+    assert akta(c, num)["status"] == "denied"

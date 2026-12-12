@@ -58,7 +58,7 @@ class Tool:
     fn: Callable[[Ctx, BaseModel], dict]  # surowa akcja na bazie
     check: Callable[[Ctx, BaseModel], None] | None = None  # twarde reguły, rzuca Denied
     redact: Callable[[Ctx, BaseModel, dict], dict] | None = None  # filtr wyniku
-    irreversible: bool = False  # wymaga potwierdzenia przez pending_actions
+    irreversible: bool | Callable[[BaseModel], bool] = False  # wymaga potwierdzenia; funkcja: zależnie od argumentów (np. akcja='dodaj')
     target_table: str | None = None
     approver_role: str | None = None  # jeśli ustawione: potwierdza tylko ta rola z tej samej jednostki
 

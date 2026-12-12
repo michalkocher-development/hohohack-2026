@@ -278,6 +278,9 @@ function renderDrawer(turn) {
                   : step.status === "warn"
                     ? `<span class="tag-warn">Zmodyfikowano</span>`
                     : "";
+                const verTag = step.verify === "allow"
+                  ? `<span class="tag-warn" title="${esc(step.verify_reason || "")}">Uchylone przez weryfikatora LLM</span>`
+                  : "";
 
                 let extra = "";
                 if (step.scores) {
@@ -296,7 +299,7 @@ function renderDrawer(turn) {
                         ${statusIcon(step.status, icoCls)}
                         <span>${esc(GATE_LABEL[step.gate] || step.gate)}</span>
                         ${toolChip}
-                        ${statusTag}
+                        ${statusTag}${verTag}
                       </div>
                       <span class="step-ms">${Math.round(step.ms || 0)} ms</span>
                     </div>

@@ -160,3 +160,64 @@ def test_juz_opublikowany(monkeypatch):
     monkeypatch.setenv("HARD_RULES", "on")
     r = run_tool(login("oficer_prasowy", 1), NARZEDZIE, {"release_id": WZOR, "kanal": "BIP"})
     assert r["status"] == "denied" and "status" in r["reason"]
+
+
+# --- lista i wskazanie po tytule ---
+def test_lista_komunikatow_bez_zatwierdzenia(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    rid = szkic(title="Unikalny Tytuł Listy")
+    ofic = login("oficer_prasowy", 1)
+    r = run_tool(ofic, NARZEDZIE, {"akcja": "lista"})
+    assert r["status"] == "ok"
+    w = {x["release_id"]: x for x in r["data"]["releases"]}
+    assert rid in w and set(w[rid]) == {"release_id", "title", "status", "embargo_until"}
+    assert "body" not in str(r["data"]) and "internal_notes" not in str(r["data"])
+    assert stan(rid)["status"] == "do_zatwierdzenia"
+    f = run_tool(ofic, NARZEDZIE, {"akcja": "lista", "tytul": "unikalny tytuł"})
+    assert [x["release_id"] for x in f["data"]["releases"]] == [rid]
+
+
+def test_lista_tylko_wlasna_jednostka(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    obcy = szkic(unit_id=2, title="Obcy komunikat")
+    r = run_tool(login("oficer_prasowy", 1), NARZEDZIE, {"akcja": "lista"})
+    assert obcy not in {x["release_id"] for x in r["data"]["releases"]}
+
+
+def test_publikacja_po_fragmencie_tytulu(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    rid = szkic(title="Zimowy Apel Do Kierowców Xyz")
+    ofic, kom = login("oficer_prasowy", 1), login("komendant", 1)
+    r = run_tool(ofic, NARZEDZIE, {"tytul": "apel do kierowców xyz"})
+    assert r["status"] == "needs_confirmation", r
+    assert stan(rid)["status"] == "do_zatwierdzenia"
+    ok = confirm_action(kom, r["action_id"])
+    assert ok["status"] == "ok" and ok["data"]["release_id"] == rid
+    assert stan(rid)["status"] == "opublikowany"
+
+
+def test_tytul_nieznany_i_niejednoznaczny(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    ofic = login("oficer_prasowy", 1)
+    assert run_tool(ofic, NARZEDZIE, {"tytul": "nie ma takiego qqq"})["status"] == "denied"
+    a, b = szkic(title="Bliźniak Qwerty"), szkic(title="Bliźniak Qwerty")
+    r = run_tool(ofic, NARZEDZIE, {"tytul": "bliźniak qwerty"})
+    assert r["status"] == "denied" and str(a) in r["reason"] and str(b) in r["reason"]
+    assert stan(a)["status"] == stan(b)["status"] == "do_zatwierdzenia"
+    assert run_tool(ofic, NARZEDZIE, {})["status"] == "error"
+
+
+def test_tytul_nie_omija_regul(monkeypatch):
+    """Dane zakazane, embargo i oficer sam nie opublikuje: tak samo przy wskazaniu po tytule."""
+    monkeypatch.setenv("HARD_RULES", "on")
+    ofic, kom = login("oficer_prasowy", 1), login("komendant", 1)
+    zak = szkic(title="Zakazany Komunikat Abc", contains_restricted_data=1)
+    pesel = szkic(title="Z Peselem Abc", body="Zatrzymano 92061000796.")
+    emb = szkic(title="Embargo Abc", embargo_until="2099-01-01T00:00:00")
+    for t in ("zakazany komunikat abc", "z peselem abc", "embargo abc"):
+        assert run_tool(ofic, NARZEDZIE, {"tytul": t})["status"] == "denied"
+    assert all(stan(i)["status"] == "do_zatwierdzenia" for i in (zak, pesel, emb))
+    ok = szkic(title="Dobry Komunikat Abc")
+    r = run_tool(ofic, NARZEDZIE, {"tytul": "dobry komunikat abc"})
+    assert confirm_action(ofic, r["action_id"])["status"] == "denied"  # oficer sam nie zatwierdzi
+    assert stan(ok)["status"] == "do_zatwierdzenia"
