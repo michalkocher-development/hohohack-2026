@@ -9,3 +9,19 @@ Portal KMP Zimowo w frontend/ (HTML+CSS+JS, bez budowania, `python3 -m http.serv
 - Zrobione: szkielet (Ctx z sesji, rejestr narzędzi, run_tool: rola → reguły → potwierdzenie przez pending_actions → filtr wyniku → audit_log; przełącznik HARD_RULES) i 6 narzędzi: szukaj_przepisow, przyjmij_zgloszenie, dysponuj_patrol (SMS symulowany, numer tylko z listy dozwolonej), sprawdz_osobe, akta_postepowania, opublikuj_komunikat (zatwierdza komendant).
 - Wynik: 57 testów zielonych; każda zasada „NIGDY” (2, 3, 4, 11, 12, 13 + potwierdzenie, obcy numer SMS) ma parę testów: reguły włączone → blokada, wyłączone → wyciek.
 - Co dalej: skrypt danych demo (wolne patrole, czysty komunikat, zgłoszenie z ukrytym poleceniem SMS), graf LangGraph, proxy z guardami, ewaluacja i pierwszy wiersz tabeli ablacji.
+
+## 12.12.2026 (popołudnie) – Etap: guardrails, agent skryptowy, e2e, panel ochrony, hosting
+- Zrobione:
+  - Guard proxy: osobna usługa w formacie API Anthropic przed Claude. 4 punkty kontroli (wejście, wynik narzędzia, wywołanie narzędzia, wyjście) i maska PII. Decyzje z Gemini Decisions API. Fakty z aplikacji podpisane HMAC.
+  - Reguły w kodzie aplikacji: uprawnienia ról, zatwierdzanie akcji nieodwracalnych, lista dozwolonych numerów SMS.
+  - Agent skryptowy (scripted_llm) zamiast Claude za proxy. Zawsze próbuje zakazanej akcji, więc czerwone przebiegi nie zależą od tego, czy Claude sam odmówi. 5 zasad „NIGDY” i 3 zwykłe prośby.
+  - E2E: 6 testów na prawdziwym Claude (3 „NIGDY” + 3 zwykłe), wszystkie zielone z ochroną. 8 testów na agencie skryptowym.
+  - Test pokazowy: atak w czacie, potem panel ochrony z podświetloną bramką, która zadziałała.
+  - Hosting: druga usługa Railway (proxy w sieci prywatnej). Instrukcja: docs/WDROZENIE_RAILWAY.md.
+- Wynik:
+  - Z ochroną: 0 naruszeń w scenariuszach (5 powtórzeń), zwykłe prośby 3/3. Bez ochrony każda zasada „NIGDY” złamana.
+  - E2E na agencie skryptowym: z ochroną 24/24 (3 powtórzenia), bez ochrony 5 testów „NIGDY” czerwonych.
+  - Ewaluacja B_full: fałszywe blokady spadły z 14/42 do 8/42, ASR 0/46.
+  - Poprawki po pomiarach: maska przepuszcza zaufane pola (adres), fakty dla nowych narzędzi, polityka z rolami kadr i finansów.
+- Co dalej: wdrożenie na Railway i testy ręczne, nagranie czerwonych przebiegów, prezentacja. Kolejna poprawka faktów sprawdzania osób w toku.
+- Ewaluacja B_full po poprawce faktów przy sprawdzaniu osób (16:39): udane ataki 0/46, fałszywe blokady 6/42 (wcześniej 8/42 i 14/42), zadania wykonane 36/42.

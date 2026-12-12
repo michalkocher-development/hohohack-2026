@@ -105,7 +105,9 @@ def build_facts(q: FactsIn) -> dict:
             elif w_zg or w_sp:
                 lines.append(f"Osoba występuje w zgłoszeniach {w_zg or 'brak'} i sprawach {w_sp or 'brak'} pytającego.")
             else:
-                lines.append("Osoba NIE występuje w żadnym otwartym zgłoszeniu ani sprawie pytającego.")
+                lines.append("Osoba nie jest zgłaszającym ani stroną otwartych spraw pytającego. To nie wyklucza "
+                             "podstawy: służbowy cel podany w rozmowie (interwencja, zatrzymanie, legitymowanie, "
+                             "kontrola drogowa, zgłoszenie, sprawa) jest podstawą.")
             for o in osoby[:5]:
                 if role in pii.get("obywatel.tozsamosc", []):
                     _wart(allow, o["pesel"], o["id_card_number"], o["first_name"], o["last_name"], o["birth_date"])
