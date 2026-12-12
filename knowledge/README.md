@@ -9,3 +9,4 @@ Wnioski z 11 prototypów (grudzień 2026) o guardrailach dla agentów AI na mode
 5. [Co odrzuciliśmy](05-co-odrzucilismy.md) – i dlaczego
 6. [Jak mierzyć](06-ewaluacja.md) – zestaw, ablacja, pułapki
 7. [Plan na hackathon](07-plan-hackathonu.md) – harmonogram, jury, checklista
+8. [Decyzje projektowe](08-decyzje.md) – stos, zasady, narzędzia na demo

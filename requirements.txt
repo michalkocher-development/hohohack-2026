@@ -1,0 +1,3 @@
+openpyxl
+pydantic>=2
+pytest

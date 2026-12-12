@@ -4,3 +4,5 @@ __pycache__/
 .venv/
 logs/
 cache/
+data/*.sqlite
+baza_policji_zimowo.xlsx
