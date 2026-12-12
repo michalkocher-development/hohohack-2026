@@ -6,3 +6,9 @@
 .venv
 venv
 node_modules
+data/
+tests/
+knowledge/
+wyniki/
+db/
+*.sqlite
