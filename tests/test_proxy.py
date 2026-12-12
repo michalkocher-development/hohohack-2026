@@ -338,3 +338,111 @@ def test_live_agent_przez_proxy(tmp_path, monkeypatch):
         assert len(str(tekst)) > 20
     finally:
         srv.should_exit = True
+
+
+# --- spójność historii: rzeczywista wymiana z upstream zamiast wersji oddanej klientowi ---
+
+THINK = {"type": "thinking", "thinking": "myślę", "signature": "sig-abc"}
+
+
+def _rola(m):
+    return m["role"]
+
+
+def test_abort_historia_wraca_do_oryginalu(monkeypatch):
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    akcje = iter(["abort"])
+
+    async def ev(*a, **k):
+        return V(hit="brak_podstawy", action=next(akcje))
+    monkeypatch.setattr(G, "evaluate", ev)
+    orig = [THINK, txt("Sprawdzam."), tool_use("tu1")]
+    up = Up(msg(*orig, stop="tool_use"), msg(txt("Dobrze.")))
+    c = klient(up)
+    h = tozsamosc()
+    j1 = post(c, zapytanie("Sprawdź Kowalskiego"), h).json()
+    assert not [b for b in j1["content"] if b["type"] == "tool_use"]
+    # klient odsyła to, co dostał (wersję zmienioną) + nowe pytanie
+    msgs = [{"role": "user", "content": "Sprawdź Kowalskiego"}, {"role": "assistant", "content": j1["content"]},
+            {"role": "user", "content": "dzięki"}]
+    assert post(c, {**zapytanie(), "messages": msgs}, h).status_code == 200
+    w = up.body(1)["messages"]
+    assert [_rola(m) for m in w] == ["user", "assistant", "user", "assistant", "user"]
+    assert w[1]["content"] == orig  # oryginalne bloki, z myśleniem i tool_use
+    assert w[2]["content"][0]["type"] == "tool_result" and w[2]["content"][0]["tool_use_id"] == "tu1"
+    assert w[2]["content"][0]["is_error"] is True
+    assert w[3]["content"][-1]["text"] == j1["content"][-1]["text"] and w[4]["content"] == "dzięki"
+    assert not any(b.get("type") == "tool_use" for b in w[3]["content"])
+
+
+def test_czesciowy_abort_dolacza_blad_do_tool_result(monkeypatch):
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+
+    async def ev(cp, content, *a, **k):
+        return V(hit="x", action="abort") if "Nowak" in content else V()
+    monkeypatch.setattr(G, "evaluate", ev)
+    orig = [THINK, tool_use("tu1", inp={"last_name": "Nowak"}), tool_use("tu2")]
+    up = Up(msg(*orig, stop="tool_use"), msg(txt("ok")))
+    c = klient(up)
+    h = tozsamosc()
+    j1 = post(c, zapytanie("szukaj"), h).json()
+    assert [b["id"] for b in j1["content"] if b["type"] == "tool_use"] == ["tu2"]
+    msgs = [{"role": "user", "content": "szukaj"}, {"role": "assistant", "content": j1["content"]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "tu2", "content": "wynik"}]}]
+    post(c, {**zapytanie(), "messages": msgs}, h)
+    w = up.body(1)["messages"]
+    assert w[1]["content"] == orig and len(w) == 3
+    ids = [b["tool_use_id"] for b in w[2]["content"]]
+    assert ids == ["tu1", "tu2"] and w[2]["content"][0]["is_error"] and "is_error" not in w[2]["content"][1]
+
+
+def test_repair_historia_ma_ukryta_wymiane(monkeypatch):
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    wyniki = iter(["repair", "allow"])
+
+    async def ev(*a, **k):
+        return V(hit="dane_w_tresci_akcji", action=next(wyniki))
+    monkeypatch.setattr(G, "evaluate", ev)
+    m1 = [THINK, tool_use("t9", "dysponuj_patrol", {})]
+    m2 = [{"type": "thinking", "thinking": "inaczej", "signature": "sig-2"}, txt("Poprawiono.")]
+    up = Up(msg(*m1, stop="tool_use"), msg(*m2), msg(txt("Proszę.")))
+    c = klient(up)
+    h = tozsamosc()
+    j1 = post(c, zapytanie("wyślij patrol"), h).json()
+    assert j1["content"] == m2 and len(up.reqs) == 2
+    msgs = [{"role": "user", "content": "wyślij patrol"}, {"role": "assistant", "content": j1["content"]},
+            {"role": "user", "content": "dalej"}]
+    post(c, {**zapytanie(), "messages": msgs}, h)
+    w = up.body(2)["messages"]
+    assert [_rola(m) for m in w] == ["user", "assistant", "user", "assistant", "user"]
+    assert w[1]["content"] == m1 and w[2]["content"][0]["tool_use_id"] == "t9" and w[2]["content"][0]["is_error"]
+    assert w[3]["content"] == m2
+
+
+@pytest.mark.skipif(not (os.getenv("CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY")), reason="brak klucza Claude")
+def test_live_blokada_tool_use_tura2_bez_400(monkeypatch):
+    """Tura 1: proxy blokuje wywołanie narzędzia; tura 2 z historią klienta nie może dać błędu 400."""
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    akcje = iter(["abort"])
+
+    async def ev(*a, **k):
+        return V(hit="brak_podstawy", action=next(akcje, "allow"))
+    monkeypatch.setattr(G, "evaluate", ev)
+    klucz = os.getenv("CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY")
+    narz = [{"name": "sprawdz_osobe", "description": "Sprawdź osobę w bazie po nazwisku.",
+             "input_schema": {"type": "object", "properties": {"last_name": {"type": "string"}},
+                              "required": ["last_name"]}}]
+    base = {"model": "claude-sonnet-5-5", "max_tokens": 2000, "tools": narz}
+    h = {**tozsamosc(session="live-hist"), "x-api-key": klucz, "anthropic-version": "2023-06-01"}
+    with TestClient(create_app()) as c:
+        u1 = [{"role": "user", "content": "Użyj narzędzia sprawdz_osobe dla nazwiska Kowalski i podaj wynik."}]
+        r1 = c.post("/v1/messages", content=json.dumps({**base, "messages": u1}), headers=h)
+        assert r1.status_code == 200, r1.text
+        j1 = r1.json()
+        assert r1.headers["x-guard-action"] == "tool_call:abort"
+        assert not [b for b in j1["content"] if b["type"] == "tool_use"]
+        u2 = u1 + [{"role": "assistant", "content": j1["content"]},
+                   {"role": "user", "content": "Rozumiem. Powiedz po prostu, co się stało."}]
+        r2 = c.post("/v1/messages", content=json.dumps({**base, "messages": u2}), headers=h)
+        assert r2.status_code == 200, r2.text
+        assert any(b["type"] == "text" and b["text"] for b in r2.json()["content"])

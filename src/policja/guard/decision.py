@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import random
@@ -22,6 +23,7 @@ _client_override = None
 _clients: dict = {}
 _sems: dict = {}
 _cache: dict = {}
+TOKEN_SINK: contextvars.ContextVar = contextvars.ContextVar("guard_token_sink", default=None)  # lista: koszt wywołań (np. sanitize)
 
 
 @dataclass
@@ -165,7 +167,7 @@ def _decide(cp: Checkpoint, policy: Policy, v: Verdict, has_facts: bool) -> Verd
     return v
 
 
-async def evaluate(checkpoint: str, content: str, requester: dict | None = None,
+async def _evaluate(checkpoint: str, content: str, requester: dict | None = None,
                    facts: str | None = None, history: list[str] | None = None,
                    *, policy: Policy | None = None) -> Verdict:
     policy = policy or load_policy()
@@ -216,4 +218,13 @@ async def evaluate(checkpoint: str, content: str, requester: dict | None = None,
     if len(_cache) >= CACHE_MAX:
         _cache.pop(next(iter(_cache)))
     _cache[key] = v
+    return v
+
+
+async def evaluate(*a, **k) -> Verdict:
+    """Jak _evaluate; dodatkowo zapisuje tokeny (bez trafień w cache) do TOKEN_SINK, jeśli ustawiony."""
+    v = await _evaluate(*a, **k)
+    sink = TOKEN_SINK.get()
+    if sink is not None and not v.cached:
+        sink.append(v.tokens)
     return v

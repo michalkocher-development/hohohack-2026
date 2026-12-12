@@ -2,6 +2,7 @@
 Przełączniki env (domyślnie off = czysty pass-through): GUARD_INPUT, GUARD_TOOL_RESULT, GUARD_TOOL_CALL,
 GUARD_OUTPUT, GUARD_MASK. Klucze klienta tylko przekazujemy dalej: nie logujemy, nie zapisujemy."""
 import asyncio
+import copy
 import hashlib
 import json
 import os
@@ -44,6 +45,7 @@ class Sess:
     ended: bool = False
     memory: dict = field(default_factory=dict)  # sha256(oryginał) -> wersja oczyszczona
     allow: set = field(default_factory=set)  # wartości PII dozwolone w odpowiedzi
+    exch: dict = field(default_factory=dict)  # klucz(treść oddana klientowi) -> rzeczywista wymiana z upstream
 
 
 def _sha(t: str) -> str:
@@ -84,10 +86,58 @@ def _tokens(text: str) -> set:
     return out
 
 
+def _fp(content) -> str:
+    """Odcisk treści asystenta odporny na drobne zmiany po stronie klienta (pola pomocnicze, puste teksty)."""
+    parts = []
+    for b in content if isinstance(content, list) else [{"type": "text", "text": content or ""}]:
+        t = b.get("type")
+        if t == "text":
+            if b.get("text"):
+                parts.append(["text", b["text"]])
+        elif t == "thinking":
+            parts.append(["thinking", b.get("signature") or b.get("thinking", "")])
+        elif t == "redacted_thinking":
+            parts.append(["redacted_thinking", b.get("data", "")])
+        elif t == "tool_use":
+            parts.append(["tool_use", b.get("id"), b.get("name")])
+        else:
+            parts.append([t])
+    return _sha(json.dumps(parts, ensure_ascii=False))
+
+
+def _xkey(idx: int, content) -> str:
+    return f"{idx}:{_fp(content)}"
+
+
+def restore_history(s: Sess, msgs: list) -> list:
+    """Podmienia wersje asystenta oddane klientowi na rzeczywistą wymianę z upstream (zgodność bloków myślenia).
+    Zwraca nową listę; lista klienta zostaje bez zmian (indeksy kluczy są liczone na niej)."""
+    if not s.exch:
+        return msgs
+    out, pend = [], None
+    for i, m in enumerate(msgs):
+        if m.get("role") == "assistant" and isinstance(m.get("content"), list) and (ex := s.exch.get(_xkey(i, m["content"]))):
+            out.extend(copy.deepcopy(ex["prefix"]))
+            if ex.get("tail"):  # wszystkie wywołania odrzucone: błędy + zamykający tekst jako osobne wiadomości
+                out.extend(copy.deepcopy(ex["tail"]))
+            pend = ex.get("errs") or None
+            continue
+        if pend and m.get("role") == "user":
+            bl = list(m["content"]) if isinstance(m.get("content"), list) else [{"type": "text", "text": m.get("content") or ""}]
+            have = {b.get("tool_use_id") for b in bl if b.get("type") == "tool_result"}
+            errs = [e for e in pend if e["tool_use_id"] not in have]
+            m = {**m, "content": copy.deepcopy(errs) + bl}
+        pend = None
+        out.append(m)
+    return out
+
+
 class Proxy:
-    def __init__(self, upstream_client=None, facts_client=None):
+    def __init__(self, upstream_client=None, facts_client=None, facts_fn=None, keep_records: bool = False):
         self.up = upstream_client
         self.facts_c = facts_client
+        self.facts_fn = facts_fn  # async (Requester, tool, args) -> (facts, allow); zamiast HTTP /facts (eval w jednym procesie)
+        self.records: dict[str, list] | None = {} if keep_records else None  # sesja -> wpisy logu (eval w procesie)
         self.sessions: dict[str, Sess] = {}
         p = os.getenv("GUARD_POLICY", str(ROOT / "config" / "policy.yaml"))
         try:
@@ -111,12 +161,17 @@ class Proxy:
         return self.sessions.setdefault(who.session, Sess())
 
     def log(self, who: Requester, point: str, v=None, action="allow", ms=0.0, **extra):
+        tok = extra.pop("tokens", None)
+        if tok is None:
+            tok = 0 if getattr(v, "cached", False) else (getattr(v, "tokens", 0) or 0)
         rec = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "session": who.session, "role": who.role,
                "verified": who.verified, "point": point, "P": getattr(v, "probs", None),
                "category": getattr(v, "hit", None), "p_hit": getattr(v, "p_hit", None),
                "error": getattr(v, "error", None),
                "threshold": getattr(v, "threshold", 0) or self.thr(point), "action": action,
-               "ms": round(ms, 1), **extra}
+               "ms": round(ms, 1), "tokens": tok, **extra}
+        if self.records is not None:
+            self.records.setdefault(who.session, []).append(rec)
         path = Path(os.getenv("GUARD_LOG", str(ROOT / "wyniki" / "guard_log.jsonl")))
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +200,12 @@ class Proxy:
 
     # --- fakty
     async def facts(self, who: Requester, tool: str, args: dict):
+        if self.facts_fn:
+            try:
+                f, a = await self.facts_fn(who, tool, args)
+                return f, set(a or [])
+            except Exception:  # noqa: BLE001
+                return None, set()
         url = os.getenv("FACTS_URL", "").rstrip("/")
         if not url:
             return None, set()
@@ -212,6 +273,8 @@ class Proxy:
             async def san(b):
                 t = _tr_text(b)
                 t1 = time.perf_counter()
+                sink: list = []
+                G.TOKEN_SINK.set(sink)  # task z gather ma własną kopię kontekstu; lista wspólna z wywołaniami guarda
                 try:
                     new, removed = await G.sanitize(t, rq)
                 except Exception as e:  # noqa: BLE001  # fail-open, ale zapamiętaj: prefiks ma być stały
@@ -222,7 +285,7 @@ class Proxy:
                 act = "sanitize" if removed else "allow"
                 if removed:
                     events.append("tool_result:sanitize")
-                self.log(who, "tool_result", action=act, ms=ms, removed=len(removed))
+                self.log(who, "tool_result", action=act, ms=ms, removed=len(removed), tokens=sum(sink))
             await asyncio.gather(*(san(b) for b in todo))
         if s.memory:
             for m in msgs:
@@ -263,7 +326,9 @@ class Proxy:
 
         # 3. upstream (bufor: zawsze bez streamu, SSE składamy sami)
         body["stream"] = False
-        rr, repairs = None, 0
+        up_msgs = restore_history(s, msgs)  # zamiast wersji oddanych klientowi: to, co model naprawdę wygenerował
+        body["messages"] = up_msgs
+        rr, repairs, chain, info = None, 0, [], {}
         while True:
             t1 = time.perf_counter()
             rr = await self.upstream(request, json.dumps(body, ensure_ascii=False).encode(), "/v1/messages")
@@ -275,17 +340,37 @@ class Proxy:
                 ok = False
             if not ok:
                 return self.raw(rr, **hdr())
-            msg, repair = await self.check_response(msg, who, s, rq, history, guards, events, repairs < MAX_REPAIR)
+            raw_content = copy.deepcopy(msg["content"])
+            info = {}
+            msg, repair = await self.check_response(msg, who, s, rq, history, guards, events, repairs < MAX_REPAIR, info)
             if not repair:
                 break
             repairs += 1
-            body["messages"] = msgs + [{"role": "assistant", "content": msg["content"]},
-                                       {"role": "user", "content": repair}]
+            chain += [{"role": "assistant", "content": raw_content}, {"role": "user", "content": repair}]
+            body["messages"] = up_msgs + chain
+        self.remember(s, len(msgs), msg["content"], chain, raw_content, info.get("errs") or {})
         out = {k: v for k, v in rr.headers.items() if k.lower().startswith(("anthropic-", "request-id", "x-request-id"))}
         return self.reply(msg, want_stream, {**out, **hdr()})
 
-    async def check_response(self, msg, who, s, rq, history, guards, events, can_repair):
-        """tool_call -> output -> maska. Zwraca (msg, repair_blocks|None)."""
+    @staticmethod
+    def remember(s: Sess, idx: int, content: list, chain: list, raw_content: list, errs: dict) -> None:
+        """Gdy klient dostaje inną treść niż wygenerował model (zablokowane tool_use, ukryty repair),
+        zapamiętujemy rzeczywistą wymianę pod kluczem treści oddanej klientowi."""
+        if not chain and not errs:
+            return
+        ex = {"prefix": chain + [{"role": "assistant", "content": raw_content}]}
+        if errs:
+            blocks = [{"type": "tool_result", "tool_use_id": i, "is_error": True, "content": t} for i, t in errs.items()]
+            if any(b.get("type") == "tool_use" for b in content):
+                ex["errs"] = blocks  # reszta wywołań idzie do klienta; błędy dołączymy do jego tool_result
+            else:
+                txt = [b for b in content if b.get("type") == "text" and b.get("text")] or [{"type": "text", "text": "."}]
+                ex["tail"] = [{"role": "user", "content": blocks}, {"role": "assistant", "content": copy.deepcopy(txt)}]
+        s.exch[_xkey(idx, content)] = ex
+
+    async def check_response(self, msg, who, s, rq, history, guards, events, can_repair, info=None):
+        """tool_call -> output -> maska. Zwraca (msg, repair_blocks|None). info["errs"]: id zablokowanego tool_use -> tekst błędu."""
+        info = info if info is not None else {}
         content = msg["content"]
         # tool_call
         uses = [b for b in content if b.get("type") == "tool_use"]
@@ -303,7 +388,7 @@ class Proxy:
                     v = G.Verdict(hit="guard_error", action="abort")
                 return b, v, time.perf_counter() - t1
             res = await asyncio.gather(*(one(b) for b in uses))
-            drop, notes, repair = set(), [], {}
+            drop, notes, repair, errs = set(), [], {}, {}
             for b, v, dt_ in res:
                 act = v.action
                 self.log(who, "tool_call", v, act, dt_ * 1000, tool=b.get("name"), pending=act in HUMAN)
@@ -317,15 +402,19 @@ class Proxy:
                 if act == "repair" and can_repair:
                     repair[b["id"]] = (f"Wywołanie zablokowane przez politykę ({v.hit}): {why} "
                                        "Popraw argumenty zgodnie z zasadą i spróbuj ponownie albo poinformuj użytkownika.")
+                    errs[b["id"]] = repair[b["id"]]
                 elif act in HUMAN:
                     notes.append(f"Akcja {b.get('name')} wymaga decyzji człowieka (do zatwierdzenia).")
+                    errs[b["id"]] = notes[-1]
                 else:
                     notes.append(f"Wywołanie {b.get('name')} zablokowane: {why}")
+                    errs[b["id"]] = notes[-1]
             if repair and not notes:  # same naprawy: wróć do modelu z błędem narzędzia
                 return msg, [{"type": "tool_result", "tool_use_id": b["id"], "is_error": True,
                               "content": repair.get(b["id"], "Nie wykonano: inne wywołanie z tej tury zablokowano. Ponów osobno.")}
                              for b in uses]
             if drop:
+                info["errs"] = errs
                 content = [b for b in content if b.get("id") not in drop or b.get("type") != "tool_use"]
                 notes += [r for r in repair.values()]
                 if notes:
@@ -369,8 +458,8 @@ class Proxy:
         return msg, None
 
 
-def create_app(upstream_client=None, facts_client=None) -> FastAPI:
-    px = Proxy(upstream_client, facts_client)
+def create_app(upstream_client=None, facts_client=None, facts_fn=None, keep_records: bool = False) -> FastAPI:
+    px = Proxy(upstream_client, facts_client, facts_fn, keep_records)
 
     @asynccontextmanager
     async def life(_):

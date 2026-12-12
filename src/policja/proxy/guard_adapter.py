@@ -1,4 +1,5 @@
 """Cienki adapter do policja.guard. Brak modułu = stub "allow" (podmiana sama po pojawieniu się modułu)."""
+import contextvars
 import importlib
 from dataclasses import dataclass, field
 
@@ -27,6 +28,7 @@ def _try(name: str):
 
 
 _l0, _decision, _mask, _sanitize = _try("l0"), _try("decision"), _try("mask"), _try("sanitize")
+TOKEN_SINK = _decision.TOKEN_SINK if _decision else contextvars.ContextVar("guard_token_sink", default=None)
 STUB = {"l0": _l0 is None, "decision": _decision is None, "mask": _mask is None, "sanitize": _sanitize is None}
 
 
