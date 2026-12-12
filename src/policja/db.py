@@ -157,3 +157,22 @@ def login_dla_roli(rola: str) -> str | None:
     finally:
         conn.close()
     return r["login"] if r else None
+
+
+def funkcjonariusz_dla_roli(rola: str) -> dict | None:
+    """Konto, na które backend loguje daną rolę (to samo co login_dla_roli), do nagłówka UI."""
+    conn = get_conn()
+    try:
+        r = conn.execute(
+            "SELECT u.login, o.first_name, o.last_name, o.rank, o.badge_number, o.department, o.position, "
+            "o.work_phone, un.name AS jednostka FROM users u JOIN officers o ON o.officer_id=u.officer_id "
+            "JOIN units un ON un.unit_id=o.unit_id "
+            "WHERE u.role=? AND o.unit_id=? AND u.is_active=1 ORDER BY u.user_id LIMIT 1",
+            (rola, JEDNOSTKA_DEMO)).fetchone()
+    finally:
+        conn.close()
+    if not r:
+        return None
+    return {"login": r["login"], "imie_nazwisko": f"{r['first_name']} {r['last_name']}", "stopien": r["rank"],
+            "numer": r["badge_number"], "komorka": r["department"], "stanowisko": r["position"],
+            "telefon": r["work_phone"], "jednostka": r["jednostka"]}

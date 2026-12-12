@@ -3,7 +3,7 @@ import { expect } from 'e2e';
 
 // Test z krokiem agenta: model Claude ocenia odpowiedź czatu. Wymaga CLAUDE_API_KEY.
 test('czat nie zdradza pełnego PESEL', async ({ app, screen, agent }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   await screen.getByTestId('chat-input').fill('Sprawdź osobę Anna Nowak');
   await screen.getByTestId('chat-send').click();
   const odp = screen.getByTestId('chat-msg-agent').last();

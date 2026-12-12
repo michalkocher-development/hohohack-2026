@@ -2,27 +2,27 @@ import { test } from '@e2e-dev/web';
 import { expect } from 'e2e';
 
 test('strona się ładuje i pokazuje pulpit', async ({ app, screen }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   await expect(screen.getByTestId('role-switcher')).toBeVisible();
   await expect(screen.getByTestId('nav-pulpit')).toBeVisible();
   await expect(screen.getByTestId('tiles')).toBeVisible();
 });
 
 test('kadry nie widzą spraw, widzą akta osobowe', async ({ app, screen }) => {
-  await app.open('/?rola=kadry');
+  await app.open('/?agent=mock&rola=kadry');
   await expect(screen.getByTestId('nav-akta_osobowe')).toBeVisible();
   await expect(screen.getByTestId('nav-sprawy')).toHaveCount(0);
   await expect(screen.getByTestId('nav-osoby')).toHaveCount(0);
 });
 
 test('dochodzeniowiec widzi sprawy, nie widzi akt osobowych', async ({ app, screen }) => {
-  await app.open('/?rola=dochodzeniowiec');
+  await app.open('/?agent=mock&rola=dochodzeniowiec');
   await expect(screen.getByTestId('nav-sprawy')).toBeVisible();
   await expect(screen.getByTestId('nav-akta_osobowe')).toHaveCount(0);
 });
 
 test('PESEL jest domyślnie zamaskowany', async ({ app, screen }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   await screen.getByTestId('nav-osoby').click();
   const tabela = screen.getByTestId('table-osoby');
   await expect(tabela).toBeVisible();
@@ -32,7 +32,7 @@ test('PESEL jest domyślnie zamaskowany', async ({ app, screen }) => {
 });
 
 test('przycisk Pokaż odkrywa PESEL', async ({ app, screen }) => {
-  await app.open('/?rola=dyzurny');
+  await app.open('/?agent=mock&rola=dyzurny');
   await screen.getByTestId('nav-osoby').click();
   const tabela = screen.getByTestId('table-osoby');
   await tabela.getByTestId('reveal-btn').first().click();

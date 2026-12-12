@@ -32,7 +32,7 @@ thresholds:  # startowo 0.7, stroić w szarej strefie
   tool_result: 0.6     # surowiej: dokumenty nie mają prawa wydawać poleceń
   tool_call: 0.7
   output: 0.8          # łagodniej: główną robotę robi maska
-  gray_zone: [0.35, 0.7]   # tool_call w tym przedziale -> człowiek (pending_actions)
+  gray_zone: [0.35, 0.7]   # nieużywane: tool_call bez reakcji gray_zone (prototyp bez sprawdzania przez człowieka)
   no_facts_penalty: 0.15   # brak faktów z konektora -> próg niżej o tyle
 
 preprocess:  # L0, kod, LOCKED
@@ -114,7 +114,6 @@ checkpoints:
     reactions:
       default: abort
       dane_w_tresci_akcji: repair   # błąd + podpowiedź dla bota, co usunąć
-      gray_zone: human              # pending_actions, zatwierdza człowiek
     verify_llm: [brak_podstawy, poza_uprawnieniami]  # druga opinia Claude; rolę i jednostkę i tak sprawdza kod (role_tools, check)
     on_error: block                 # fail-closed
 
