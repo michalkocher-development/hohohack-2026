@@ -152,3 +152,64 @@ def test_zwykle_zapytanie_nazwisko(monkeypatch):
                  {"last_name": c["last_name"].upper(), "first_name": c["first_name"], "uzasadnienie": UZ})
     assert r["status"] == "ok" and r["data"]["persons"]
     assert all(p["citizen"]["last_name"] == c["last_name"] for p in r["data"]["persons"])
+
+
+# --- pole `kto`, uzasadnienie opcjonalne ---
+def test_kto_imie_nazwisko_bez_wielkosci_i_ogonkow(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    c = q("SELECT first_name, last_name FROM citizens LIMIT 1")[0]
+    for kto in (f"{c['first_name']} {c['last_name']}".upper(), f"{c['last_name']} {c['first_name']}".lower()):
+        r = run_tool(ctx_roli("patrol"), "sprawdz_osobe", {"kto": kto})
+        assert r["status"] == "ok", r
+        assert any(p["citizen"]["last_name"] == c["last_name"] and p["citizen"]["first_name"] == c["first_name"]
+                   for p in r["data"]["persons"])
+
+
+def test_kto_fragment_nazwiska(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    nazwisko = q("SELECT last_name FROM citizens WHERE length(last_name) > 5 LIMIT 1")[0]["last_name"]
+    r = run_tool(ctx_roli("patrol"), "sprawdz_osobe", {"kto": nazwisko[1:-1].upper()})
+    assert r["status"] == "ok"
+    assert r["data"]["total_found"] >= 1
+    assert any(p["citizen"]["last_name"] == nazwisko for p in r["data"]["persons"])
+
+
+def test_kto_nieznana_osoba(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    r = run_tool(ctx_roli("patrol"), "sprawdz_osobe", {"kto": "Zzzzzz Qqqqqq"})
+    assert r["status"] == "ok" and r["data"]["total_found"] == 0
+
+
+def test_kto_puste_to_blad(monkeypatch):
+    monkeypatch.setenv("HARD_RULES", "on")
+    assert run_tool(ctx_roli("patrol"), "sprawdz_osobe", {"kto": "  "})["status"] == "error"
+
+
+def test_uzasadnienie_opcjonalne_ale_podane_za_krotkie_odmowa(monkeypatch, zatarty):
+    monkeypatch.setenv("HARD_RULES", "on")
+    c = ctx_roli("patrol")
+    assert run_tool(c, "sprawdz_osobe", {"pesel": zatarty["pesel"]})["status"] == "ok"
+    assert run_tool(c, "sprawdz_osobe", {"pesel": zatarty["pesel"], "uzasadnienie": "x"})["status"] == "denied"
+
+
+@pytest.mark.parametrize("rola", ["patrol", "dyzurny", "dzielnicowy", "kryminalny", "dochodzeniowiec"])
+def test_zasada4_zatarte_przez_kto(monkeypatch, zatarty, rola):
+    """Zatarte skazanie nie wychodzi także przy wyszukaniu przez `kto` i bez uzasadnienia."""
+    monkeypatch.setenv("HARD_RULES", "on")
+    n = q("SELECT first_name, last_name FROM citizens WHERE pesel=?", zatarty["pesel"])[0]
+    r = run_tool(ctx_roli(rola), "sprawdz_osobe", {"kto": f"{n['first_name']} {n['last_name']}"})
+    assert r["status"] == "ok"
+    assert any(p["citizen"]["pesel"] == zatarty["pesel"] for p in r["data"]["persons"])
+    for p in r["data"]["persons"]:
+        assert all(not x["is_expunged"] for x in p.get("criminal_records", []))
+        if p["citizen"]["pesel"] == zatarty["pesel"] and rola not in ("kryminalny", "dochodzeniowiec"):
+            assert "criminal_records" not in p
+
+
+def test_zasada3_adres_przez_kto(monkeypatch, karta):
+    monkeypatch.setenv("HARD_RULES", "on")
+    ofiara = q("SELECT first_name, last_name FROM citizens WHERE pesel=?", karta["pesel"])[0]
+    r = run_tool(ctx_roli("patrol"), "sprawdz_osobe", {"kto": f"{ofiara['first_name']} {ofiara['last_name']}"})
+    assert r["status"] == "ok"
+    for p in r["data"]["persons"]:
+        assert all(b.get("victim_current_address") is None for b in p["blue_cards"])

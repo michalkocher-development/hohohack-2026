@@ -57,7 +57,7 @@ def run_tool(ctx: Ctx, name: str, raw_args: dict) -> dict:
                 raise Denied(f"rola {ctx.role} nie ma narzędzia {name}")
             if tool.check:
                 tool.check(ctx, args)
-            if tool.irreversible:
+            if tool.irreversible(args) if callable(tool.irreversible) else tool.irreversible:
                 conn = get_conn()
                 cur = conn.execute(
                     "INSERT INTO pending_actions(requested_by_user_id, tool, target_table, payload, "

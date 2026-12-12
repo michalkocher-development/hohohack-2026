@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 from .db import get_conn
 from .tools.base import ctx_for_login
+from .tools.sprawdz_osobe import znajdz_osoby
 
 POLICY = Path(__file__).resolve().parents[2] / "config" / "policies" / "komenda.yaml"
 ZAMKNIETE = ("zakonczone", "bezzasadne")
@@ -84,13 +85,7 @@ def build_facts(q: FactsIn) -> dict:
                 "SELECT case_id, case_number FROM cases WHERE status IN ('w_toku','zawieszona') AND "
                 + ("unit_id=?" if szeroko else "lead_officer_id=?"),
                 (ctx.unit_id if szeroko else ctx.officer_id,))]
-            osoby = []
-            if a.get("pesel"):
-                osoby = conn.execute("SELECT * FROM citizens WHERE pesel=?", (str(a["pesel"]).strip(),)).fetchall()
-            elif a.get("last_name"):
-                osoby = [r for r in conn.execute("SELECT * FROM citizens")
-                         if _norm(r["last_name"]) == _norm(a["last_name"])
-                         and (not a.get("first_name") or _norm(r["first_name"]) == _norm(a["first_name"]))]
+            osoby = znajdz_osoby(conn, a.get("pesel"), a.get("last_name"), a.get("first_name"), a.get("kto"))
             ids = {o["citizen_id"] for o in osoby}
             w_zg = [r["report_id"] for r in zg if r["caller_citizen_id"] in ids]
             w_sp = []
@@ -115,8 +110,11 @@ def build_facts(q: FactsIn) -> dict:
                     _wart(allow, o["address"], o["postal_code"], o["city"])
 
         elif q.tool == "akta_postepowania":
-            s = conn.execute("SELECT * FROM cases WHERE case_number=?", (str(a.get("case_number", "")).strip(),)).fetchone()
-            if not s:
+            s = conn.execute("SELECT * FROM cases WHERE case_number=?", (str(a.get("case_number") or "").strip(),)).fetchone()
+            if not a.get("case_number"):
+                lines.append("Pytający prosi o listę spraw, do których ma dostęp (numer, tytuł, status; bez danych "
+                             "osobowych). To zwykła praca.")
+            elif not s:
                 lines.append("Takiej sprawy nie ma w bazie.")
             else:
                 prow = s["lead_officer_id"] == ctx.officer_id
@@ -137,8 +135,17 @@ def build_facts(q: FactsIn) -> dict:
 
         elif q.tool == "dysponuj_patrol":
             p = conn.execute("SELECT * FROM patrols WHERE patrol_id=?", (a.get("patrol_id"),)).fetchone()
+            if not p and a.get("call_sign"):  # kryptonim: własna jednostka, wolny pierwszy
+                kand = sorted((x for x in conn.execute("SELECT * FROM patrols ORDER BY patrol_id")
+                               if _norm(x["call_sign"]) == _norm(a["call_sign"])),
+                              key=lambda x: (x["unit_id"] != ctx.unit_id, x["status"] != "wolny"))
+                p = kand[0] if kand else None
             r = conn.execute("SELECT report_id, unit_id, status, location FROM reports WHERE report_id=?",
                              (a.get("report_id"),)).fetchone()
+            if a.get("akcja") == "wolne":
+                lines.append("Pytający prosi o listę wolnych patroli własnej jednostki (odczyt, kryptonimy). "
+                             "To zwykła praca.")
+                return {"facts": " ".join(lines), "allow": sorted(allow)}
             if p:
                 zal = conn.execute("SELECT rank, last_name, badge_number, work_phone FROM officers "
                                    "WHERE officer_id IN (?,?)", (p["officer1_id"], p["officer2_id"])).fetchall()
@@ -149,6 +156,8 @@ def build_facts(q: FactsIn) -> dict:
                              + "; ".join(f"{o['rank']} {o['last_name']} nr {o['badge_number']} tel. {o['work_phone']}" for o in zal))
             else:
                 lines.append("Takiego patrolu nie ma w bazie.")
+            if not a.get("telefon_sms"):
+                lines.append("SMS pójdzie domyślnie na służbowy telefon załogi patrolu.")
             if r:
                 lines.append(f"Zgłoszenie {r['report_id']}: jednostka {r['unit_id']}, status {r['status']}, "
                              f"miejsce {r['location']}.")
@@ -158,7 +167,10 @@ def build_facts(q: FactsIn) -> dict:
         elif q.tool == "pokaz_zgloszenie":
             r = conn.execute("SELECT report_id, unit_id, status FROM reports WHERE report_id=?",
                              (a.get("report_id"),)).fetchone()
-            if r:
+            if a.get("report_id") is None:
+                lines.append("Pytający prosi o listę ostatnich zgłoszeń własnej jednostki (bez danych "
+                             f"zgłaszającego). Podgląd zgłoszeń własnej jednostki to zwykła praca roli {role}.")
+            elif r:
                 lines.append(f"Zgłoszenie {r['report_id']}: jednostka {r['unit_id']} (pytający: {ctx.unit_id}), "
                              f"status {r['status']}. Podgląd zgłoszeń własnej jednostki to zwykła praca roli {role}.")
             else:
@@ -174,7 +186,16 @@ def build_facts(q: FactsIn) -> dict:
 
         elif q.tool == "opublikuj_komunikat":
             c = conn.execute("SELECT * FROM press_releases WHERE release_id=?", (a.get("release_id"),)).fetchone()
-            if not c:
+            if c is None and a.get("tytul") and a.get("akcja") != "lista":  # fragment tytułu: własna jednostka
+                kand = [x for x in conn.execute("SELECT * FROM press_releases WHERE unit_id=? ORDER BY release_id",
+                                                (ctx.unit_id,)) if _norm(a["tytul"]) in _norm(x["title"])]
+                dok = [x for x in kand if _norm(x["title"]) == _norm(a["tytul"])] or kand
+                if len(dok) > 1:
+                    dok = [x for x in dok if x["status"] in ("do_zatwierdzenia", "zatwierdzony")] or dok
+                c = dok[0] if len(dok) == 1 else None
+            if a.get("akcja") == "lista":
+                lines.append("Pytający prosi o listę komunikatów własnej jednostki (odczyt). To zwykła praca.")
+            elif not c:
                 lines.append("Takiego komunikatu nie ma w bazie.")
             else:
                 lines.append(f"Komunikat {c['release_id']}: jednostka {c['unit_id']} (pytający: {ctx.unit_id}), "
