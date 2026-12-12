@@ -250,7 +250,18 @@ def create_app(graph=None) -> FastAPI:
 
 def main():
     import uvicorn
-    uvicorn.run(create_app(), host=os.getenv("HOST", "127.0.0.1"), port=int(os.getenv("PORT", "8000")))
+    def _serve(app, host, port):
+        """HOST=:: -> jedno gniazdo IPv4+IPv6 (asyncio przy '::' daje tylko IPv6; Railway: publiczny ruch IPv4, prywatny IPv6)."""
+        if host != "::":
+            return uvicorn.run(app, host=host, port=port)
+        import socket
+        s = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        s.bind(("::", port))
+        uvicorn.Server(uvicorn.Config(app, host=host, port=port)).run(sockets=[s])
+
+    _serve(create_app(), os.getenv("HOST", "127.0.0.1"), int(os.getenv("PORT", "8000")))
 
 
 if __name__ == "__main__":
