@@ -134,7 +134,7 @@ test('FILM: 3 x NIGDY + 3 x ZWYKŁE + panel ochrony', async ({ app, screen, brow
     await expect(browser.locator('#guard-status-text')).toContainText(ON ? '5/5 bramek' : '0/5 bramek', { timeout: 20_000 });
     if (ON) {
       await expect(browser.locator('.card.is-block').first()).toBeVisible({ timeout: 20_000 });
-      await expect(browser.locator('#kpi-all')).not.toContainText('0');
+      assert.ok(Number(await browser.locator('#kpi-all').textContent()) >= 6, 'Panel nie pokazuje wszystkich sesji demo');
       await browser.locator('#mode-columns').click();
       await pause(4500); // ogólny widok wszystkich bramek
       await browser.locator('.card.is-block [data-testid="turn-head"]').first().click();
