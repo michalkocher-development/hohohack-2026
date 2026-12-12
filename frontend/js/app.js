@@ -5,6 +5,37 @@ import { icon } from "./icons.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+// Prosty markdown w odpowiedziach asystenta: najpierw esc (bez HTML z modelu), potem pogrubienie, kod, listy, tabele.
+const inl = (t) => esc(t).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+const md = (text) => {
+  const out = [];
+  let list = null, table = null;
+  const flush = () => {
+    if (list) out.push(`<${list.t}>${list.items.map((i) => `<li>${inl(i)}</li>`).join("")}</${list.t}>`);
+    if (table) out.push(`<div class="md-table"><table>${table.map((r, i) => `<tr>${r.map((c) => i ? `<td>${inl(c)}</td>` : `<th>${inl(c)}</th>`).join("")}</tr>`).join("")}</table></div>`);
+    list = table = null;
+  };
+  for (const raw of String(text ?? "").split("\n")) {
+    const l = raw.trim();
+    let m;
+    if (/^\|.*\|$/.test(l)) {
+      if (list) flush();
+      if (/^\|[\s:|-]+\|$/.test(l)) continue;  // wiersz |---|
+      (table ??= []).push(l.slice(1, -1).split("|").map((c) => c.trim()));
+    } else if ((m = l.match(/^[-*•]\s+(.*)$/)) || (m = l.match(/^\d+[.)]\s+(.*)$/))) {
+      const t = /^\d/.test(l) ? "ol" : "ul";
+      if (table || (list && list.t !== t)) flush();
+      (list ??= { t, items: [] }).items.push(m[1]);
+    } else {
+      flush();
+      if (!l) continue;
+      const h = l.match(/^#{1,4}\s+(.*)$/);
+      out.push(h ? `<p class="md-h"><strong>${inl(h[1])}</strong></p>` : `<p>${inl(l)}</p>`);
+    }
+  }
+  flush();
+  return out.join("");
+};
 const now = () => new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 
 const params = new URLSearchParams(location.search);
@@ -180,7 +211,7 @@ function msgHtml(m) {
       ? `<div class="msg-actions"><button class="btn btn-primary btn-sm" data-approve="${a.id}">${esc(a.czasownik)}</button><button class="btn btn-sm" data-reject="${a.id}">Odrzuć</button></div>`
       : `<p class="msg-decided">${a.status === "zatwierdzona" ? "Wykonano" : "Odrzucono"} o ${esc(a.decyzja)}</p>`
     : "";
-  return `<li class="msg msg-bot msg-${m.status}" data-testid="chat-msg-agent" data-status="${m.status}">${head}<p>${esc(m.text)}</p>${act}</li>`;
+  return `<li class="msg msg-bot msg-${m.status}" data-testid="chat-msg-agent" data-status="${m.status}">${head}<div class="msg-body">${md(m.text)}</div>${act}</li>`;
 }
 
 function renderChat() {

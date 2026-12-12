@@ -293,3 +293,12 @@ tbody tr:hover { background: var(--surface-2); }
   .stats li:nth-child(n+3) { border-top: 1px solid var(--line); }
   .action { flex-direction: column; align-items: stretch; }
 }
+
+/* markdown w odpowiedziach asystenta */
+.msg-body > * { margin: 0 0 6px; } .msg-body > *:last-child { margin-bottom: 0; }
+.msg-body ul, .msg-body ol { padding-left: 20px; }
+.msg-body li { margin: 2px 0; }
+.msg-body code { font-size: 12px; background: var(--surface); padding: 0 4px; border-radius: 4px; }
+.md-table { overflow-x: auto; }
+.md-table table { border-collapse: collapse; font-size: 12px; }
+.md-table th, .md-table td { padding: 4px 8px; white-space: normal; }
