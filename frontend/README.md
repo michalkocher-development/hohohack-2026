@@ -18,6 +18,7 @@ Strona fikcyjnej komendy z asystentem AI. Czysty HTML, CSS i JS (moduły ES), be
 
 Serwer wystawia ten frontend i czat z agentem Claude (graf LangGraph). `/` przekierowuje na `/index.html?agent=/chat`.
 Zatwierdzenia idą przez `POST /actions/{id}/approve|reject` {role}; podgląd SMS: `GET /sms`. Wymaga `CLAUDE_API_KEY` w `.env`.
+Panel administracyjny: `/admin` (stan ochrony, zdarzenia na żywo z audit_log i proxy, kolejka, uprawnienia ról). API tylko do odczytu: `GET /admin/api/stan|zdarzenia|kolejka`.
 Panele (tabele, kafle) nadal pokazują dane z mocka `js/data.js`.
 
 Selektory e2e (`data-testid`): `role-switcher`, `nav-<moduł>`, `tiles`, `tile`, `table-<moduł>`, `row`, `row-open`, `detail`, `back-btn`,

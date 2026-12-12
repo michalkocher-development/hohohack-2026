@@ -479,6 +479,10 @@ def create_app(upstream_client=None, facts_client=None, facts_fn=None, keep_reco
     async def health():
         return {"status": "ok", "guard_stub": G.STUB}
 
+    @app.get("/guards")
+    async def guards():  # tylko odczyt: które punkty kontroli są włączone (panel administracyjny)
+        return {k.lower(): on(k) for k in ("INPUT", "TOOL_RESULT", "TOOL_CALL", "OUTPUT", "MASK")}
+
     @app.post("/v1/messages")
     async def messages(request: Request):
         return await px.messages(request)

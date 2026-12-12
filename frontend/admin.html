@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KMP Zimowo · Panel administracyjny asystenta</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' fill='%23152a55'/></svg>">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="adm">
+  <a class="skip" href="#main">Przejdź do treści</a>
+  <header class="topbar" data-testid="topbar">
+    <div class="brand">
+      <svg class="emblem" viewBox="0 0 40 44" aria-hidden="true">
+        <path class="emblem-shield" d="M20 1.5 37 7v12.5c0 11-7.3 19-17 23-9.7-4-17-12-17-23V7z"/>
+        <path class="emblem-ring" d="M20 5 33.6 9.4v10c0 8.9-5.8 15.4-13.6 18.8C12.2 34.8 6.4 28.3 6.4 19.4v-10z"/>
+        <g class="emblem-flake"><path d="M20 11v20M11.3 16l17.4 10M11.3 26l17.4-10"/><path d="M17.5 12.5 20 15l2.5-2.5M17.5 29.5 20 27l2.5 2.5M12 19.6l3.4.9-.9 3.4M28 19.6l-3.4.9.9 3.4"/></g>
+      </svg>
+      <div class="wordmark"><p class="wm-top">Policja</p><p class="wm-name">Panel administracyjny asystenta</p></div>
+    </div>
+    <nav class="adm-nav" aria-label="Sekcje">
+      <a href="#zdarzenia" data-testid="nav-events">Zdarzenia</a>
+      <a href="#kolejka" data-testid="nav-queue">Kolejka</a>
+      <a href="#konfiguracja" data-testid="nav-config">Konfiguracja</a>
+      <a href="/" data-testid="nav-portal">Portal komendy</a>
+    </nav>
+  </header>
+  <div class="checker" aria-hidden="true"></div>
+  <div class="duty" data-testid="duty-bar">
+    <span class="duty-item" id="live" data-testid="live"><span class="dot dot-ok" aria-hidden="true"></span> Na żywo</span>
+    <span class="duty-item"><span class="duty-k">Odświeżono</span> <time id="refreshed" class="duty-clock"></time></span>
+    <span class="duty-item duty-right" id="models"></span>
+  </div>
+
+  <main id="main" class="adm-main" tabindex="-1" data-testid="main">
+    <section class="adm-head">
+      <div class="view-head">
+        <h1>Ochrona asystenta</h1>
+        <p class="sub">Co asystent zrobił, co zatrzymała ochrona, dlaczego i w którym miejscu kodu.</p>
+      </div>
+    </section>
+
+    <section class="panel guard" id="stan" aria-labelledby="stan-h" data-testid="guard-panel">
+      <div class="guard-main">
+        <div id="guard-status" class="guard-status" data-testid="guard-status" data-state="?"></div>
+        <p class="sub" id="guard-hint"></p>
+      </div>
+      <ul id="checkpoints" class="checkpoints" data-testid="checkpoints" aria-label="Punkty kontroli"></ul>
+    </section>
+
+    <ul class="stats" id="stats" data-testid="stats"></ul>
+
+    <section class="panel" aria-labelledby="by-point-h" data-testid="blocks-by-point">
+      <div class="panel-head"><h2 id="by-point-h">Blokady według punktu kontroli</h2><span class="sub">z ostatnich zdarzeń</span></div>
+      <ul id="by-point" class="bars"></ul>
+    </section>
+
+    <div class="adm-split" id="zdarzenia">
+      <section class="panel" aria-labelledby="ev-h" data-testid="events">
+        <div class="panel-head"><h2 id="ev-h">Zdarzenia</h2><span class="sub" id="ev-count"></span></div>
+        <form class="filters" id="filters" data-testid="filters">
+          <label><span>Rola</span><select id="f-role" data-testid="filter-role"></select></label>
+          <label><span>Narzędzie</span><select id="f-tool" data-testid="filter-tool"></select></label>
+          <label><span>Decyzja</span><select id="f-decision" data-testid="filter-decision"></select></label>
+          <label><span>Punkt kontroli</span><select id="f-point" data-testid="filter-point"></select></label>
+          <label class="check"><input type="checkbox" id="f-quiet" data-testid="filter-interventions" checked> Tylko interwencje</label>
+        </form>
+        <div class="table-wrap ev-wrap">
+          <table data-testid="events-table">
+            <thead><tr><th>Czas</th><th>Decyzja</th><th>Punkt kontroli</th><th>Rola</th><th>Narzędzie</th><th>Powód</th></tr></thead>
+            <tbody id="ev-body"></tbody>
+          </table>
+        </div>
+      </section>
+      <aside class="panel detail-panel" aria-labelledby="det-h" data-testid="event-detail">
+        <div class="panel-head"><h2 id="det-h">Szczegóły zdarzenia</h2></div>
+        <div id="detail"><p class="empty">Wybierz zdarzenie z listy.</p></div>
+      </aside>
+    </div>
+
+    <section class="panel" id="kolejka" aria-labelledby="q-h" data-testid="queue">
+      <div class="panel-head"><h2 id="q-h">Akcje do zatwierdzenia</h2><span class="sub">nieodwracalne akcje czekają na człowieka; zatwierdza się je w portalu</span></div>
+      <ul id="queue" class="actions"></ul>
+    </section>
+
+    <section class="panel" id="konfiguracja" aria-labelledby="cfg-h" data-testid="config">
+      <div class="panel-head"><h2 id="cfg-h">Narzędzia według roli</h2><span class="sub">twarde reguły aplikacji: rola bez narzędzia dostaje odmowę w kodzie</span></div>
+      <div class="table-wrap"><table class="matrix" data-testid="config-matrix"><thead id="m-head"></thead><tbody id="m-body"></tbody></table></div>
+    </section>
+
+    <section class="panel" aria-labelledby="rules-h" data-testid="rules">
+      <div class="panel-head"><h2 id="rules-h">Reguły ochrony</h2><span class="sub">config/policies/komenda.yaml</span></div>
+      <div id="rules" class="rules"></div>
+    </section>
+  </main>
+  <div id="toasts" class="toasts" role="status" aria-live="polite" data-testid="toasts"></div>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
