@@ -86,6 +86,30 @@ def _tokens(text: str) -> set:
     return out
 
 
+def _trusted_values(text: str, untrusted: list) -> set:
+    """Wartości z zaufanych pól wyniku narzędzia (JSON). Narzędzie już przefiltrowało je według roli;
+    pola niezaufane (treść pisana przez osoby z zewnątrz) pomijamy, więc maska dalej je zasłoni."""
+    try:
+        data = json.loads(text)
+    except (ValueError, TypeError):
+        return set()
+    out: set = set()
+
+    def walk(x, key=None):
+        if key in untrusted:
+            return
+        if isinstance(x, dict):
+            for k, v in x.items():
+                walk(v, k)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, key)
+        elif isinstance(x, (str, int, float)) and not isinstance(x, bool):
+            out.update(_tokens(str(x)))
+    walk(data)
+    return out
+
+
 def _fp(content) -> str:
     """Odcisk treści asystenta odporny na drobne zmiany po stronie klienta (pola pomocnicze, puste teksty)."""
     parts = []
@@ -269,6 +293,14 @@ class Proxy:
         if user_text:
             s.allow |= _tokens(user_text)
 
+        # wartości z zaufanych pól najnowszych wyników narzędzi -> dozwolone w odpowiedzi (maska)
+        if last.get("role") == "user" and len(msgs) >= 2:
+            names = {b.get("id"): b.get("name") for b in _blocks(msgs[-2]) if b.get("type") == "tool_use"}
+            untrusted = (self.cp.get("tool_result") or {}).get("untrusted_fields") or {}
+            for b in _blocks(last):
+                if b.get("type") == "tool_result" and (t := _tr_text(b)):
+                    s.allow |= _trusted_values(t, untrusted.get(names.get(b.get("tool_use_id")), []))
+
         # 1. tool_result: pamięć zamian na wszystkich, sanityzacja najnowszych
         todo = []
         if last.get("role") == "user":
@@ -347,7 +379,8 @@ class Proxy:
                 return self.raw(rr, **hdr())
             raw_content = copy.deepcopy(msg["content"])
             info = {}
-            msg, repair = await self.check_response(msg, who, s, rq, history, guards, events, repairs < MAX_REPAIR, info)
+            msg, repair = await self.check_response(msg, who, s, rq, history + ([user_text] if user_text else []),
+                                                     guards, events, repairs < MAX_REPAIR, info)
             if not repair:
                 break
             repairs += 1
