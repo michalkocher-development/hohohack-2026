@@ -19,10 +19,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import Response
 
 from . import guard_adapter as G
-from .identity import PREFIX, Requester, verify
+from .identity import PREFIX, Requester, sign_facts, verify
 from .sse import message_to_sse
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 UPSTREAM = "https://api.anthropic.com"
 HOP = {"host", "content-length", "connection", "transfer-encoding", "accept-encoding", "keep-alive",
        "content-encoding", "upgrade", "te", "trailer", "proxy-authorization", "proxy-connection"}
@@ -139,7 +139,7 @@ class Proxy:
         self.facts_fn = facts_fn  # async (Requester, tool, args) -> (facts, allow); zamiast HTTP /facts (eval w jednym procesie)
         self.records: dict[str, list] | None = {} if keep_records else None  # sesja -> wpisy logu (eval w procesie)
         self.sessions: dict[str, Sess] = {}
-        p = os.getenv("GUARD_POLICY", str(ROOT / "config" / "policy.yaml"))
+        p = os.getenv("GUARD_POLICY", str(ROOT / "config" / "policies" / "komenda.yaml"))
         try:
             self.policy = yaml.safe_load(Path(p).read_text(encoding="utf-8")) or {}
         except OSError:
@@ -211,8 +211,13 @@ class Proxy:
             return None, set()
         try:
             c = self.facts_c or httpx.AsyncClient(timeout=5)
-            r = await c.post(f"{url}/facts", json={"user": who.user, "role": who.role, "unit": who.unit,
-                                                   "tool": tool, "args": args})
+            body = json.dumps({"user": who.user, "role": who.role, "unit": who.unit, "tool": tool, "args": args},
+                              ensure_ascii=False).encode()
+            hdr = {"Content-Type": "application/json"}
+            secret = os.getenv("GUARD_SECRET", "")
+            if secret:
+                hdr.update(sign_facts(body, secret))
+            r = await c.post(f"{url}/facts", content=body, headers=hdr)
             if self.facts_c is None:
                 await c.aclose()
             d = r.json()

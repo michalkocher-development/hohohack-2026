@@ -84,7 +84,7 @@ class ProxyEval:
     """Proxy guardrail w wątku (uvicorn na wolnym porcie). Agent (sync httpx) łączy się przez ANTHROPIC_BASE_URL."""
 
     def __init__(self):
-        from ..proxy.app import create_app
+        from guard_proxy.app import create_app
         self.app = create_app(facts_fn=_fakty, keep_records=True)
         self.px = self.app.state.proxy
         with socket.socket() as so:

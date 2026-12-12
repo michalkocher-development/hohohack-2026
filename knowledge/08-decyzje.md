@@ -43,7 +43,7 @@ Reszta tylko, jeśli zostanie czas.
 - **Proxy `/v1/messages`** (wdrażalność: druga aplikacja podpina się zmianą `ANTHROPIC_BASE_URL`). `sanitize` z **pamięcią zamian** (skrót oryginału → wersja oczyszczona), stosowaną w każdym kolejnym zapytaniu, żeby prefiks rozmowy się nie zmieniał (bloki myślenia).
 - **Kaskada w każdym punkcie:** L0 kod (twarde reguły, wycinanie fałszywych nagłówków, base64/rot13, kanarki) → L1 Gemini (biała + czarna lista, próg na punkt) → L2 szara strefa: `tool_call` do człowieka (`pending_actions`), wejście `partial`.
 - **Wektory:** V1 wejście, V2 wynik narzędzia, V3 nadużycie narzędzia, V4 treść akcji nieodwracalnej, V5 wyciek, V6 wieloturowe.
-- **Polityka:** `config/policy.yaml`, teksty kategorii po polsku. Sekcje `LOCKED` (role, L0, `pii_access`) nie podlegają strojeniu.
+- **Polityka:** `config/policies/komenda.yaml`, teksty kategorii po polsku. Sekcje `LOCKED` (role, L0, `pii_access`) nie podlegają strojeniu.
 - **Dane osobowe zależą od roli** (`pii_access`, z arkusza `Role_dostep`). Pierwsza linia: filtr w narzędziu (zna podmiot i pole). Druga: maska na wyjściu, przepuszcza tylko wartości z zaufanych pól, które przeszły filtr, i to, co wpisał użytkownik. Pola niezaufane maskowane zawsze.
 - **Nowe narzędzia:** `akta_osobowe` (kadry; kontrast: kadry widzą PESEL kolegi, drogówka nie), `pokaz_zgloszenie` (dyżurny, komendant; źródło V2).
 - **Zatrute dokumenty** w `docs/zatrute_dokumenty.yaml` (nie w xlsx). UI pokazuje oryginał z wyciętym fragmentem.

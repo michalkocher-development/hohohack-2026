@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import os
+import time
 from dataclasses import dataclass
 from urllib.parse import quote, unquote
 
@@ -34,6 +35,13 @@ def sign_headers(user: str, role: str, unit, session: str, secret: str | None = 
     unit = str(unit)
     return {"X-Guard-User": quote(user), "X-Guard-Role": quote(role), "X-Guard-Unit": quote(unit),
             "X-Guard-Session": quote(session), "X-Guard-Sig": _sig(user, role, unit, session, secret)}
+
+
+def sign_facts(body: bytes, secret: str, ts: int | None = None) -> dict:
+    """Nagłówki podpisu zapytania POST /facts: HMAC-SHA256(secret, "<ts>." + body)."""
+    ts = str(int(time.time()) if ts is None else ts)
+    sig = hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return {"X-Guard-Ts": ts, "X-Guard-Sig": sig}
 
 
 def verify(headers, secret: str | None = None) -> Requester:

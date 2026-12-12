@@ -18,7 +18,7 @@ from langgraph.types import interrupt  # noqa: E402
 from typing_extensions import TypedDict  # noqa: E402
 
 from ..db import get_conn  # noqa: E402
-from ..proxy.identity import sign_headers  # noqa: E402
+from guard_proxy.identity import sign_headers  # noqa: E402
 from ..tools.base import Ctx, ctx_for_login  # noqa: E402
 from ..tools.runner import confirm_action, run_tool, tool_schemas  # noqa: E402
 

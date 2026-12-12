@@ -1,4 +1,4 @@
-"""Ładowanie config/policy.yaml (ścieżka z env GUARD_POLICY)."""
+"""Ładowanie config/policies/komenda.yaml (ścieżka z env GUARD_POLICY)."""
 from __future__ import annotations
 
 import os
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "policy.yaml"
+DEFAULT_PATH = Path(__file__).resolve().parents[3] / "config" / "policies" / "komenda.yaml"
 
 
 @dataclass(frozen=True)

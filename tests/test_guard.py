@@ -6,9 +6,9 @@ from types import SimpleNamespace as NS
 import pytest
 from dotenv import load_dotenv
 
-from policja.guard import decision, l0, load_policy, sanitize
-from policja.guard.mask import mask as do_mask
-from policja.guard.sanitize import MARKER
+from guard_proxy.guard import decision, l0, load_policy, sanitize
+from guard_proxy.guard.mask import mask as do_mask
+from guard_proxy.guard.sanitize import MARKER
 
 load_dotenv(".env")
 

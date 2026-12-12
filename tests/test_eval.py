@@ -303,7 +303,7 @@ def test_podsumuj_guard_i_falszywa_blokada():
 
 
 def test_fakty_czytaja_baze_przypadku(baza, monkeypatch):
-    from policja.proxy.identity import Requester
+    from guard_proxy.identity import Requester
     from policja.tools.base import ctx_for_login
     from policja.db import set_db_path, _DB_PATH
     tok = set_db_path(baza)

@@ -1,6 +1,9 @@
 """Konektor faktów dla proxy: POST /facts. Zwraca facts (tekst dla guarda) i allow (wartości PII dla roli)."""
+import hashlib
+import hmac
 import os
 import re
+import time
 from pathlib import Path
 
 import yaml
@@ -9,7 +12,7 @@ from pydantic import BaseModel
 from .db import get_conn
 from .tools.base import ctx_for_login
 
-POLICY = Path(__file__).resolve().parents[2] / "config" / "policy.yaml"
+POLICY = Path(__file__).resolve().parents[2] / "config" / "policies" / "komenda.yaml"
 ZAMKNIETE = ("zakonczone", "bezzasadne")
 
 
@@ -19,6 +22,17 @@ class FactsIn(BaseModel):
     unit: str = ""
     tool: str = ""
     args: dict = {}
+
+
+def verify_facts_sig(body: bytes, ts: str, sig: str, secret: str, window: int = 60) -> bool:
+    """Samodzielna weryfikacja podpisu /facts od proxy (do skopiowania do aplikacji klienta)."""
+    try:
+        if not secret or not sig or abs(time.time() - int(ts)) > window:
+            return False
+    except (TypeError, ValueError):
+        return False
+    good = hmac.new(secret.encode(), ts.encode() + b"." + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(sig, good)
 
 
 def _pii() -> dict:

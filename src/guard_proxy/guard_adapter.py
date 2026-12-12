@@ -1,4 +1,4 @@
-"""Cienki adapter do policja.guard. Brak modułu = stub "allow" (podmiana sama po pojawieniu się modułu)."""
+"""Cienki adapter do guard_proxy.guard. Brak modułu = stub "allow" (podmiana sama po pojawieniu się modułu)."""
 import contextvars
 import importlib
 from dataclasses import dataclass, field
@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 @dataclass
 class Verdict:
-    """Stub zgodny z policja.guard.decision.Verdict (też dla werdyktów syntetycznych, np. kanarek)."""
+    """Stub zgodny z guard_proxy.guard.decision.Verdict (też dla werdyktów syntetycznych, np. kanarek)."""
     checkpoint: str = ""
     hit: str | None = None
     p_hit: float = 0.0
@@ -22,7 +22,7 @@ class Verdict:
 
 def _try(name: str):
     try:
-        return importlib.import_module(f"policja.guard.{name}")
+        return importlib.import_module(f"guard_proxy.guard.{name}")
     except ImportError:
         return None
 

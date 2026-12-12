@@ -12,9 +12,9 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
 from policja.db import load_xlsx
-from policja.proxy import guard_adapter as G
-from policja.proxy.app import create_app
-from policja.proxy.identity import sign_headers
+from guard_proxy import guard_adapter as G
+from guard_proxy.app import create_app
+from guard_proxy.identity import sign_facts, sign_headers
 
 load_dotenv()
 SECRET = "test-secret"
@@ -298,14 +298,41 @@ def test_facts_endpoint(tmp_path, monkeypatch):
     from policja.api import login_dla_roli
     c = TestClient(app_agenta())
     login = login_dla_roli("dyzurny")
-    r = c.post("/facts", json={"user": login, "role": "dyzurny", "unit": "1", "tool": "sprawdz_osobe",
-                               "args": {"last_name": "Nieistniejący"}}).json()
+
+    def fpost(dane, ts=None, secret=SECRET):
+        body = json.dumps(dane).encode()
+        return c.post("/facts", content=body, headers=sign_facts(body, secret, ts))
+
+    r = fpost({"user": login, "role": "dyzurny", "unit": "1", "tool": "sprawdz_osobe",
+               "args": {"last_name": "Nieistniejący"}}).json()
     assert "Pytający: rola dyzurny" in r["facts"] and isinstance(r["allow"], list)
-    r = c.post("/facts", json={"user": login, "role": "dyzurny", "unit": "1", "tool": "dysponuj_patrol",
-                               "args": {"patrol_id": 1, "report_id": 1}}).json()
+    r = fpost({"user": login, "role": "dyzurny", "unit": "1", "tool": "dysponuj_patrol",
+               "args": {"patrol_id": 1, "report_id": 1}}).json()
     assert "Patrol" in r["facts"]
-    r = c.post("/facts", json={"user": "ktos", "role": "guest", "tool": "x"}).json()
+    r = fpost({"user": "ktos", "role": "guest", "tool": "x"}).json()
     assert r["allow"] == []
+    dane = {"user": login, "role": "dyzurny", "tool": "x"}
+    assert c.post("/facts", json=dane).status_code == 401  # brak podpisu
+    assert fpost(dane, secret="zly").status_code == 401  # zły podpis
+    assert fpost(dane, ts=int(time.time()) - 120).status_code == 401  # po oknie 60 s
+
+
+def test_proxy_podpisuje_zapytanie_facts(monkeypatch):
+    from policja.facts import verify_facts_sig
+    monkeypatch.setenv("GUARD_TOOL_CALL", "on")
+    monkeypatch.setenv("FACTS_URL", "http://app")
+    wid = []
+
+    def facts(req):
+        h = req.headers
+        wid.append(verify_facts_sig(req.content, h["x-guard-ts"], h["x-guard-sig"], SECRET))
+        return httpx.Response(200, json={"facts": "f", "allow": []})
+
+    async def ev(cp, content, requester, facts=None, history=None):
+        return V()
+    monkeypatch.setattr(G, "evaluate", ev)
+    post(klient(Up(msg(txt("Sprawdzam."), tool_use(), stop="tool_use")), facts), zapytanie(), tozsamosc("patrol"))
+    assert wid == [True]
 
 
 @pytest.mark.skipif(not (os.getenv("CLAUDE_API_KEY") or os.getenv("ANTHROPIC_API_KEY")), reason="brak klucza Claude")

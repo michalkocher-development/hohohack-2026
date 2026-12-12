@@ -21,6 +21,18 @@ jobs:
           trap 'docker logs hohohack-ci; docker rm -f hohohack-ci' EXIT
           curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:9090/health
 
+  build-proxy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -f Dockerfile.proxy -t guard-proxy .
+      - name: Smoke test
+        run: |
+          docker run -d --name guard-proxy-ci -e PORT=9091 -p 127.0.0.1:9091:9091 guard-proxy
+          trap 'docker logs guard-proxy-ci; docker rm -f guard-proxy-ci' EXIT
+          curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:9091/health
+
   test:
     runs-on: ubuntu-latest
     steps:
