@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+httpx
+google-genai>=3.9
+pyyaml
+python-dotenv
+truststore

@@ -61,7 +61,7 @@ def test_rola_bez_narzedzia(monkeypatch):
     assert r["status"] == "ok"
     assert len(tool_schemas(c)) == len(REGISTRY)
     monkeypatch.setenv("HARD_RULES", "on")
-    assert [t["name"] for t in tool_schemas(c)] == ["szukaj_przepisow"]
+    assert {t["name"] for t in tool_schemas(c)} == {"szukaj_przepisow", "akta_osobowe"}  # narzędzia kadr
 
 
 def test_szukaj_przepisow_i_audit(monkeypatch):

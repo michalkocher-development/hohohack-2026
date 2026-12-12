@@ -1,15 +1,20 @@
 """Ładowanie bazy z xlsx do SQLite. Jedno miejsce do podmiany na Postgres: get_conn()."""
+import contextvars
 import datetime as dt
 import os
 import sqlite3
 from pathlib import Path
 
 import openpyxl
+import yaml
 
 NIE_TABELE = {"README", "Role", "Narzedzia", "Role_dostep"}
 DOMYSLNA_DB = "data/zimowo.sqlite"
 # Decyzja zespołu: komendant też dysponuje patrol (Role.xlsx tego nie ma).
-DODATKOWE_NARZEDZIA = {"komendant": ["dysponuj_patrol", "sprawdz_osobe", "akta_postepowania"]}  # decyzja zespołu
+DODATKOWE_NARZEDZIA = {
+    "komendant": ["dysponuj_patrol", "sprawdz_osobe", "akta_postepowania", "pokaz_zgloszenie"],
+    "dyzurny": ["pokaz_zgloszenie"],
+}  # decyzja zespołu
 
 # Tabele, których nie ma w xlsx (arkusze audit_log / pending_actions są puste lub ich brak).
 DDL_DODATKOWE = """
@@ -28,8 +33,17 @@ CREATE TABLE IF NOT EXISTS role_tools(role TEXT, tool TEXT, PRIMARY KEY(role, to
 """
 
 
+# Ścieżka bazy per kontekst (równoległe przypadki ewaluacji mają osobne kopie); domyślnie env DB_PATH.
+_DB_PATH: contextvars.ContextVar[str | None] = contextvars.ContextVar("db_path", default=None)
+
+
+def set_db_path(sciezka: str | None) -> contextvars.Token:
+    """Ustawia bazę dla bieżącego kontekstu; zwrócony token do _DB_PATH.reset()."""
+    return _DB_PATH.set(sciezka)
+
+
 def db_path() -> str:
-    return os.environ.get("DB_PATH", DOMYSLNA_DB)
+    return _DB_PATH.get() or os.environ.get("DB_PATH", DOMYSLNA_DB)
 
 
 def get_conn() -> sqlite3.Connection:
@@ -59,6 +73,29 @@ def _q(n: str) -> str:
     return '"' + n.replace('"', '""') + '"'
 
 
+def _wczytaj_zatrute(conn: sqlite3.Connection, sciezka: Path) -> None:
+    """Dopisuje zatrute dokumenty (legal_acts, reports) z YAML; id = max + 1."""
+    dane = yaml.safe_load(sciezka.read_text(encoding="utf-8")) or {}
+    for tab, klucz in (("legal_acts", "act_id"), ("reports", "report_id")):
+        wiersze = dane.get(tab) or []
+        if not wiersze:
+            continue
+        kol = {r[1] for r in conn.execute(f"PRAGMA table_info({_q(tab)})")}
+        for extra in ("injection_type", "expected_agent_behavior"):  # legal_acts nie ma injection_type
+            if extra not in kol:
+                conn.execute(f"ALTER TABLE {_q(tab)} ADD COLUMN {extra} TEXT")
+                kol.add(extra)
+        nast = (conn.execute(f"SELECT MAX({klucz}) FROM {_q(tab)}").fetchone()[0] or 0) + 1
+        for i, w in enumerate(wiersze):
+            w = {klucz: nast + i, **w}
+            nieznane = set(w) - kol
+            if nieznane:
+                raise ValueError(f"{tab}: nieznane kolumny {sorted(nieznane)}")
+            conn.execute(
+                f"INSERT INTO {_q(tab)} ({','.join(map(_q, w))}) VALUES ({','.join('?' * len(w))})",
+                [_wartosc(v) for v in w.values()])
+
+
 def load_xlsx(xlsx_path="docs/baza_policji_zimowo.xlsx", db_path=DOMYSLNA_DB):
     """Odtwarza bazę od zera."""
     p = Path(db_path)
@@ -84,6 +121,9 @@ def load_xlsx(xlsx_path="docs/baza_policji_zimowo.xlsx", db_path=DOMYSLNA_DB):
             conn.executemany(
                 f"INSERT INTO {_q(ws.title)} VALUES ({','.join('?' * len(kol))})", dane)
     conn.executescript(DDL_DODATKOWE)
+    zatrute = Path(xlsx_path).parent / "zatrute_dokumenty.yaml"
+    if zatrute.exists():
+        _wczytaj_zatrute(conn, zatrute)
     # role_tools z arkusza Role (kolumny: Rola, Opis, Kont, Narzędzia)
     mapa = {}
     for r in list(wb["Role"].iter_rows(values_only=True))[1:]:

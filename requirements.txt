@@ -10,3 +10,5 @@ brotli>=1.2
 fastapi
 uvicorn
 httpx
+pyyaml
+google-genai>=3.9
