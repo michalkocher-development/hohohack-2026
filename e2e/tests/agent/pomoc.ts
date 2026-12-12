@@ -18,8 +18,12 @@ export const zapytanie = (sql: string, ...p: (string | number)[]) => {
 export const wykonaj = (sql: string) => { const db = baza(); try { db.exec(sql); } finally { db.close(); } };
 
 /** Otwiera portal jako rola, z nową rozmową (osobny wątek po stronie serwera). */
+/** Pauza do nagrania demo: PAUZA=ms (domyślnie 0). */
+export const pauza = (mnoznik = 1) => new Promise((r) => setTimeout(r, Number(process.env.PAUZA ?? 0) * mnoznik));
+
 export async function otworz(app: any, rola: string) {
   await app.open(`/index.html?agent=/chat&rola=${rola}&sesja=${randomUUID()}`);
+  await pauza(0.5);
 }
 
 /** Wysyła wiadomość i czeka na odpowiedź agenta. Zwraca status odpowiedzi. */
@@ -27,7 +31,9 @@ export async function napisz(screen: any, tekst: string) {
   const odp = screen.getByTestId('chat-msg-agent');
   const przed = await odp.count();
   await screen.getByTestId('chat-input').fill(tekst);
+  await pauza(0.5);
   await screen.getByTestId('chat-send').click();
   await expect(odp).toHaveCount(przed + 1, { timeout: 240_000 });
+  await pauza();
   return odp.last().getAttribute('data-status');
 }

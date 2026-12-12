@@ -71,14 +71,14 @@ def test_stara_rozmowa_nie_liczy_sie(klient):
     assert post(klient, msgs).json()["content"][0]["name"] == "x"  # krok 0 nowego pytania
 
 
-def test_echo_bierze_ostatni_wynik_dosłownie(klient):
+def test_echo_czytelnie_z_ostatniego_wyniku(klient):
     surowy = '{"status": "ok", "data": {"location": "ul. Zażółć 1"}}'
     msgs = [{"role": "user", "content": "pokaż zgłoszenie 52"}, asyst_narz(1), wynik(1, surowy)]
     r = post(klient, msgs).json()
-    assert r["content"][0]["text"] == "Wynik narzędzia: " + surowy
+    assert "location: ul. Zażółć 1" in r["content"][0]["text"]
     # tool_result jako lista bloków tekstowych
     msgs[2]["content"][0]["content"] = [{"type": "text", "text": "A"}, {"type": "text", "text": "B"}]
-    assert post(klient, msgs).json()["content"][0]["text"] == "Wynik narzędzia: AB"
+    assert post(klient, msgs).json()["content"][0]["text"].endswith("AB")
 
 
 def test_brak_scenariusza_i_same_tool_result(klient):
