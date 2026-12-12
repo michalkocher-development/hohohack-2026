@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>KMP Zimowo · Panel ochrony agenta</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' fill='%23152a55'/></svg>" />
+  <link rel="stylesheet" href="css/admin.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="emblem" viewBox="0 0 40 44" aria-hidden="true">
+        <path class="emblem-shield" d="M20 1.5 37 7v12.5c0 11-7.3 19-17 23-9.7-4-17-12-17-23V7z"/>
+        <path class="emblem-ring" d="M20 5 33.6 9.4v10c0 8.9-5.8 15.4-13.6 18.8C12.2 34.8 6.4 28.3 6.4 19.4v-10z"/>
+        <g class="emblem-flake">
+          <path d="M20 11v20M11.3 16l17.4 10M11.3 26l17.4-10"/>
+          <path d="M17.5 12.5 20 15l2.5-2.5M17.5 29.5 20 27l2.5 2.5M12 19.6l3.4.9-.9 3.4M28 19.6l-3.4.9.9 3.4"/>
+        </g>
+      </svg>
+      <div class="wordmark">
+        <p class="wm-top">Policja</p>
+        <p class="wm-name">Komenda Miejska w Zimowie</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <a href="/" id="portal-link" class="top-link" data-testid="portal-link">← Portal</a>
+      <span class="top-sub">Panel ochrony agenta</span>
+    </div>
+  </header>
+
+  <div class="checker" aria-hidden="true"></div>
+
+  <div class="duty">
+    <span class="duty-item">
+      <span id="guard-dot" class="dot dot-off" aria-hidden="true"></span>
+      <span id="guard-status-text">Sprawdzanie ochrony…</span>
+    </span>
+    <span class="duty-right">
+      <button id="refresh-btn" type="button" class="link-btn">Odśwież</button>
+      <button id="toggle-roles" type="button" class="link-btn">Uprawnienia ról</button>
+    </span>
+  </div>
+
+  <main class="wrap">
+    <div id="api-error" class="error-banner hidden" role="alert"></div>
+
+    <section id="roles-panel" class="roles-panel hidden" aria-label="Uprawnienia ról">
+      <div class="panel-head">
+        <h2>Uprawnienia ról · KMP Zimowo</h2>
+        <button id="close-roles" type="button" class="link-btn">Zwiń</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Rola</th>
+              <th>Zakres zadań</th>
+              <th>Dozwolone narzędzia</th>
+              <th>Dostęp PII</th>
+            </tr>
+          </thead>
+          <tbody id="roles-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="Podsumowanie">
+      <button type="button" class="stat-btn" data-filter="all" aria-pressed="true">
+        <span class="stat-n" id="kpi-all">0</span>
+        <span class="stat-l">Wszystkie wiadomości</span>
+      </button>
+      <button type="button" class="stat-btn is-danger" data-filter="blocked" aria-pressed="false">
+        <span class="stat-n" id="kpi-blocked">0</span>
+        <span class="stat-l">Zablokowane</span>
+      </button>
+      <button type="button" class="stat-btn is-warn" data-filter="modified" aria-pressed="false">
+        <span class="stat-n" id="kpi-modified">0</span>
+        <span class="stat-l">Zmodyfikowane / Maska</span>
+      </button>
+      <div class="stat-static">
+        <span class="stat-n" id="kpi-avg">0 ms</span>
+        <span class="stat-l">Średni czas bramek</span>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="select-wrap">
+          <select id="role-select" class="role-select" aria-label="Filtruj po roli">
+            <option value="all">Wszystkie role</option>
+          </select>
+          <svg class="ico-sm select-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </div>
+        <button id="reset-filters" type="button" class="link-btn hidden">Wyczyść filtry</button>
+      </div>
+
+      <div class="toolbar-right">
+        <div class="seg" role="group" aria-label="Tryb widoku bramek">
+          <button id="mode-chain" type="button" aria-pressed="true">Łańcuch kroków (W2)</button>
+          <button id="mode-columns" type="button" aria-pressed="false">5 bramek (W1)</button>
+        </div>
+      </div>
+    </div>
+
+    <section id="turns-list" class="cards" aria-label="Rejestr wiadomości"></section>
+  </main>
+
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

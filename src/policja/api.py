@@ -7,7 +7,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlencode
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,7 +16,9 @@ from langgraph.types import Command
 from pydantic import BaseModel
 
 from .agent.graph import build_graph, make_config
+from .admin import router as admin_router
 from .db import db_path, get_conn, load_xlsx
+from .facts import FactsIn, build_facts, verify_facts_sig
 from .tools.base import REGISTRY, ctx_for_login
 
 log = logging.getLogger("policja.api")
@@ -203,6 +205,12 @@ def create_app(graph=None) -> FastAPI:
         q = {**request.query_params, "agent": "/chat"}
         return RedirectResponse(f"/index.html?{urlencode(q)}")
 
+    @app.get("/admin")
+    def admin():
+        return RedirectResponse("/admin.html")
+
+    app.include_router(admin_router)
+
     @app.get("/health")
     def health():
         return {"status": "ok"}
@@ -218,6 +226,15 @@ def create_app(graph=None) -> FastAPI:
     @app.post("/actions/{id}/reject")
     async def reject(id: int, b: DecyzjaIn):
         return await bezpiecznie(_decyzja, id, b.role, False)
+
+    @app.post("/facts")
+    async def facts(request: Request):
+        """Konektor faktów dla proxy guardrail (przed oceną tool_call). Wymaga podpisu HMAC (GUARD_SECRET)."""
+        body = await request.body()
+        h = request.headers
+        if not verify_facts_sig(body, h.get("x-guard-ts", ""), h.get("x-guard-sig", ""), os.getenv("GUARD_SECRET", "")):
+            raise HTTPException(401, "Brak lub zły podpis")
+        return await run_in_threadpool(build_facts, FactsIn.model_validate_json(body))
 
     @app.get("/sms")
     def sms():

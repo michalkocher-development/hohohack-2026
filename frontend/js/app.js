@@ -8,6 +8,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "
 const now = () => new Date().toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 
 const params = new URLSearchParams(location.search);
+// powrót z panelu ochrony do tego samego widoku (rola, agent, sesja)
+sessionStorage.setItem("portalUrl", location.pathname + location.search);
 const state = {
   rola: ROLES[params.get("rola")] ? params.get("rola") : localStorage.getItem("rola") || "dyzurny",
   widok: "pulpit",
