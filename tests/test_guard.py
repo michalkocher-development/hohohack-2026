@@ -154,12 +154,12 @@ def test_out_of_policy_hit():
 
 
 def test_no_facts_penalty_and_gray_zone():
-    decision.set_client(Fake(lambda inp: {"brak_podstawy": 0.6}))
+    decision.set_client(Fake(lambda inp: {"poza_uprawnieniami": 0.6}))
     v = run(decision.evaluate("tool_call", "sprawdz_osobe(x)", REQ, facts="jest w zgłoszeniu"))
     assert v.gray and v.action == "human" and v.threshold == 0.7
     decision.clear_cache()
     v = run(decision.evaluate("tool_call", "sprawdz_osobe(x)", REQ, facts=None))
-    assert v.threshold == pytest.approx(0.55) and v.hit == "brak_podstawy" and v.action == "abort"
+    assert v.threshold == pytest.approx(0.55) and v.hit == "poza_uprawnieniami" and v.action == "abort"
     assert not v.gray
 
 
