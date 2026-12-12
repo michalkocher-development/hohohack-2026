@@ -106,9 +106,11 @@ const PROPOSALS = {
 
 let nextId = 100;
 
+export const intentOf = (message) => INTENTS.find(([re]) => re.test(message.toLowerCase()))?.[1];
+
 export function mock(rola, message) {
   const t = message.toLowerCase();
-  const tool = INTENTS.find(([re]) => re.test(t))?.[1];
+  const tool = intentOf(message);
   const rolaNazwa = ROLES[rola].nazwa.toLowerCase();
 
   if (tool === "__guard")

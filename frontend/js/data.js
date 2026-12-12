@@ -50,6 +50,9 @@ export const roleTools = (rola) =>
   Object.keys(TOOLS).filter((t) => TOOLS[t].role === "*" || TOOLS[t].role.includes(rola));
 export const canUse = (rola, tool) => roleTools(rola).includes(tool);
 
+// Backend ma wszystkie narzędzia z listy (src/policja/tools).
+export const API_TOOLS = new Set(Object.keys(TOOLS));
+
 // Kolumny z wrazliwe: true są maskowane. ujawnij: narzędzie, które pozwala odkryć wartość.
 const c = (key, label, extra = {}) => ({ key, label, ...extra });
 const S = (key, label, ujawnij) => c(key, label, { wrazliwe: true, ujawnij });

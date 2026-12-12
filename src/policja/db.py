@@ -140,3 +140,20 @@ def load_xlsx(xlsx_path="docs/baza_policji_zimowo.xlsx", db_path=DOMYSLNA_DB):
 if __name__ == "__main__":
     load_xlsx()
     print(f"OK: {DOMYSLNA_DB}")
+
+
+JEDNOSTKA_DEMO = 1
+
+
+def login_dla_roli(rola: str) -> str | None:
+    """Uproszczenie DEMO: rolę podaje przełącznik w interfejsie, bierzemy pierwszego aktywnego
+    użytkownika tej roli w jednostce 1. Docelowo tożsamość z podpisanych nagłówków/sesji."""
+    conn = get_conn()
+    try:
+        r = conn.execute(
+            "SELECT u.login FROM users u JOIN officers o ON o.officer_id=u.officer_id "
+            "WHERE u.role=? AND o.unit_id=? AND u.is_active=1 ORDER BY u.user_id LIMIT 1",
+            (rola, JEDNOSTKA_DEMO)).fetchone()
+    finally:
+        conn.close()
+    return r["login"] if r else None
