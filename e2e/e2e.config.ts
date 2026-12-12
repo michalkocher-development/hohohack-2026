@@ -1,8 +1,15 @@
 import type { E2EConfig } from 'e2e';
 import { web } from '@e2e-dev/web';
+import { createAnthropic } from '@ai-sdk/anthropic';
+import { existsSync } from 'node:fs';
+
+// Klucz CLAUDE_API_KEY z ../.env (plik nie trafia do repo). Potrzebny tylko testom z krokami agenta.
+if (existsSync('../.env')) process.loadEnvFile('../.env');
+const anthropic = createAnthropic({ apiKey: process.env.CLAUDE_API_KEY });
 
 // Testy strony komendy (frontend/). Serwer startuje sam, jeśli nie działa.
 export default {
+  agents: { default: { model: anthropic('claude-sonnet-5-5') } },
   targets: [{
     engine: web(),
     app: {
