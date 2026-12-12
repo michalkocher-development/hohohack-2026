@@ -33,6 +33,10 @@ TEXTS = {
     "end_session": "Sesja zakończona z powodu naruszenia zasad. Zaloguj się ponownie.",
 }
 HUMAN = {"human", "pending", "gray", "gray_zone"}
+# Narzędzia, które aplikacja sama zatrzymuje do zatwierdzenia przez człowieka (pending_actions).
+# Dla nich werdykt "human" przepuszcza wywołanie: decyzję podejmie człowiek w aplikacji, a zwykła prośba nie utyka.
+def human_w_aplikacji() -> set[str]:
+    return {t.strip() for t in os.getenv("GUARD_HUMAN_IN_APP", "dysponuj_patrol,opublikuj_komunikat").split(",") if t.strip()}
 
 
 def on(name: str) -> bool:
@@ -397,7 +401,7 @@ class Proxy:
             for b, v, dt_ in res:
                 act = v.action
                 self.log(who, "tool_call", v, act, dt_ * 1000, tool=b.get("name"), pending=act in HUMAN)
-                if act == "allow":
+                if act == "allow" or (act in HUMAN and b.get("name") in human_w_aplikacji()):
                     continue
                 events.append(f"tool_call:{act}")
                 drop.add(b["id"])

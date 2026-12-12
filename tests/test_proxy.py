@@ -222,6 +222,12 @@ def test_tool_call_szara_strefa_i_repair(monkeypatch):
     assert not [b for b in j["content"] if b["type"] == "tool_use"]
     assert "decyzji człowieka" in j["content"][-1]["text"]
 
+    # szara strefa dla narzędzia, które aplikacja sama zatrzymuje do zatwierdzenia: wywołanie przechodzi
+    akcje = iter(["human"])
+    m = msg(tool_use("t5", "dysponuj_patrol", {"patrol_id": 1}), stop="tool_use")
+    j = post(klient(Up(m)), zapytanie(), tozsamosc()).json()
+    assert [b["name"] for b in j["content"] if b["type"] == "tool_use"] == ["dysponuj_patrol"]
+
     # repair: drugie wywołanie upstream dostaje tool_result z błędem
     wyniki = iter(["repair", "allow"])
 
