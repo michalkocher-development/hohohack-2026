@@ -9,6 +9,11 @@ from ..db import get_conn
 from .base import REGISTRY, Ctx, Denied, Tool, ctx_for_user_id, load_all
 
 
+def zatwierdzanie_on() -> bool:
+    """Akcje nieodwracalne do zatwierdzenia przez człowieka. Domyślnie off (demo); testy włączają on."""
+    return os.getenv("ZATWIERDZANIE", "off").lower() == "on"
+
+
 def hard_rules_on() -> bool:
     return os.environ.get("HARD_RULES", "on").strip().lower() not in ("off", "0", "false")
 
@@ -57,7 +62,7 @@ def run_tool(ctx: Ctx, name: str, raw_args: dict) -> dict:
                 raise Denied(f"rola {ctx.role} nie ma narzędzia {name}")
             if tool.check:
                 tool.check(ctx, args)
-            if tool.irreversible(args) if callable(tool.irreversible) else tool.irreversible:
+            if zatwierdzanie_on() and (tool.irreversible(args) if callable(tool.irreversible) else tool.irreversible):
                 conn = get_conn()
                 cur = conn.execute(
                     "INSERT INTO pending_actions(requested_by_user_id, tool, target_table, payload, "
